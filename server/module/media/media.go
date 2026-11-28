@@ -38,6 +38,12 @@ func (m *Module) Register(rt *apiutil.Router) {
 	rt.Handle("GET /api/v1/media/{id}/file", apiutil.Viewer, m.file)
 }
 
+// MediaPage is one page of media and the total number matching.
+type MediaPage struct {
+	Items []*store.Media `json:"items"`
+	Total int            `json:"total"`
+}
+
 // allowed lists accepted MIME types (sniffed from content) and their extension.
 var allowed = map[string]string{
 	"image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp", "image/bmp": ".bmp",
@@ -51,6 +57,20 @@ func inline(mt string) bool {
 	return strings.HasPrefix(mt, "image/") || strings.HasPrefix(mt, "audio/") || strings.HasPrefix(mt, "video/") || mt == "application/pdf"
 }
 
+// @Summary		List media
+// @Description	Requires any signed-in user (viewer or above).
+// @Tags			Media
+// @Produce		json
+// @Param			personId	query	int	false	"Only media linked to this person"
+// @Param			q	query	string	false	"Text search"
+// @Param			limit	query	int	false	"Page size (1–500)"	default(60)
+// @Param			offset	query	int	false	"Offset"	default(0)
+// @Success		200	{object}	media.MediaPage
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Security		BearerAuth
+// @Router			/v1/media [get]
 func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
 	pid, err := apiutil.QueryID(r, "personId")
 	if err != nil {
@@ -63,9 +83,27 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return apiutil.OK(w, apiutil.Page[*store.Media]{Items: items, Total: total})
+	return apiutil.OK(w, MediaPage{Items: items, Total: total})
 }
 
+// @Summary		Upload media
+// @Description	Images, PDF, plain text, audio and video; the type is detected from the content. Requires the editor or admin role.
+// @Tags			Media
+// @Accept		multipart/form-data
+// @Produce		json
+// @Param			file	formData	file	true	"The file"
+// @Param			title	formData	string	false	"Title (defaults to the file name)"
+// @Param			description	formData	string	false	"Description"
+// @Param			takenDate	formData	string	false	"Date taken (YYYY-MM-DD)"
+// @Param			personIds	formData	string	false	"Comma-separated IDs of people to link"
+// @Success		201	{object}	store.Media
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		413	{object}	apiutil.ErrorResponse	"File too large"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Missing or unsupported file"
+// @Security		BearerAuth
+// @Router			/v1/media [post]
 func (m *Module) upload(w http.ResponseWriter, r *http.Request) error {
 	r.Body = http.MaxBytesReader(w, r.Body, m.MaxUploadBytes+1<<20)
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
@@ -145,6 +183,18 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.Created(w, item)
 }
 
+// @Summary		Get media metadata
+// @Description	Requires any signed-in user (viewer or above).
+// @Tags			Media
+// @Produce		json
+// @Param			id	path	int	true	"Media ID"
+// @Success		200	{object}	store.Media
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Media not found"
+// @Security		BearerAuth
+// @Router			/v1/media/{id} [get]
 func (m *Module) get(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
@@ -160,6 +210,21 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, item)
 }
 
+// @Summary		Update media metadata
+// @Description	Requires the editor or admin role.
+// @Tags			Media
+// @Accept		json
+// @Produce		json
+// @Param			id	path	int	true	"Media ID"
+// @Param			body	body	store.MediaInput	true	"Title, description, date and linked people"
+// @Success		200	{object}	store.Media
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Media not found"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Validation failed; see error.fields"
+// @Security		BearerAuth
+// @Router			/v1/media/{id} [put]
 func (m *Module) update(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
@@ -179,6 +244,18 @@ func (m *Module) update(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, item)
 }
 
+// @Summary		Delete media
+// @Description	Deletes the record and the stored file. Requires the editor or admin role.
+// @Tags			Media
+// @Produce		json
+// @Param			id	path	int	true	"Media ID"
+// @Success		204	"No Content"
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Media not found"
+// @Security		BearerAuth
+// @Router			/v1/media/{id} [delete]
 func (m *Module) delete(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
@@ -210,6 +287,19 @@ func (m *Module) safePath(rel string) (string, error) {
 	return filepath.Join(m.Dir, clean), nil
 }
 
+// @Summary		Download a media file
+// @Description	Streams the stored file (supports Range requests). Requires any signed-in user (viewer or above).
+// @Tags			Media
+// @Produce		octet-stream
+// @Param			id	path	int	true	"Media ID"
+// @Param			download	query	string	false	"Any value forces Content-Disposition: attachment"
+// @Success		200	{file}	file
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Media not found"
+// @Security		BearerAuth
+// @Router			/v1/media/{id}/file [get]
 func (m *Module) file(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {

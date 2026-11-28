@@ -39,9 +39,11 @@ type Options struct {
 // Server is the HTTP server.
 type Server struct {
 	Handler http.Handler
-	Auth    *auth.Module
-	Backup  *backup.Service
-	opts    Options
+	// Routes lists every API route pattern (core and plugins), e.g. "GET /api/v1/persons".
+	Routes []string
+	Auth   *auth.Module
+	Backup *backup.Service
+	opts   Options
 }
 
 // New builds the server and mounts every module.
@@ -53,7 +55,7 @@ func New(ctx context.Context, o Options) (*Server, error) {
 		return nil, err
 	}
 	mux := http.NewServeMux()
-	rt := &apiutil.Router{Mux: mux, Logger: o.Logger, PasswordChangeAllowed: map[string]bool{}}
+	rt := apiutil.NewRouter(mux, o.Logger)
 	for _, route := range auth.PasswordChangeRoutes {
 		rt.PasswordChangeAllowed[route] = true
 	}
@@ -89,6 +91,7 @@ func New(ctx context.Context, o Options) (*Server, error) {
 		m.Register(rt)
 	}
 	o.Plugins.MountRoutes(rt)
+	mountAPIDocs(mux)
 	mux.Handle("/", frontend.Handler())
 
 	var h http.Handler = mux
@@ -96,7 +99,7 @@ func New(ctx context.Context, o Options) (*Server, error) {
 	h = sameOrigin(h)
 	h = securityHeaders(h)
 	h = logRequests(o.Logger, h)
-	return &Server{Handler: h, Auth: authMod, Backup: backupSvc, opts: o}, nil
+	return &Server{Handler: h, Routes: rt.Patterns(), Auth: authMod, Backup: backupSvc, opts: o}, nil
 }
 
 // sameOrigin rejects state-changing requests whose Origin does not match the host
@@ -124,7 +127,12 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "SAMEORIGIN")
 		h.Set("Referrer-Policy", "same-origin")
-		if !strings.HasPrefix(r.URL.Path, "/api/v1/media/") {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/api/v1/media/"):
+		case strings.HasPrefix(r.URL.Path, APIDocsPath):
+			// Swagger UI's (static, embedded) index page boots with an inline script.
+			h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'")
+		default:
 			h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; media-src 'self'; frame-src 'self'; object-src 'self'")
 		}
 		next.ServeHTTP(w, r)

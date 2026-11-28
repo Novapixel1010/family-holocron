@@ -27,6 +27,15 @@ func notFound(err error) error {
 	return err
 }
 
+// @Summary		List bio templates
+// @Description	Markdown templates offered by Insert Template in the About editor. Requires any signed-in user (viewer or above).
+// @Tags			Bio templates
+// @Produce		json
+// @Success		200	{array}	store.BioTemplate
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Security		BearerAuth
+// @Router			/v1/bio-templates [get]
 func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
 	items, err := m.Store.ListBioTemplates(r.Context())
 	if err != nil {
@@ -35,6 +44,19 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, items)
 }
 
+// @Summary		Create a bio template
+// @Description	Requires the admin role.
+// @Tags			Bio templates
+// @Accept		json
+// @Produce		json
+// @Param			body	body	store.BioTemplateInput	true	"The template"
+// @Success		201	{object}	store.BioTemplate
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Validation failed; see error.fields"
+// @Security		BearerAuth
+// @Router			/v1/bio-templates [post]
 func (m *Module) create(w http.ResponseWriter, r *http.Request) error {
 	var in store.BioTemplateInput
 	if err := apiutil.Decode(r, &in); err != nil {
@@ -47,6 +69,21 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.Created(w, t)
 }
 
+// @Summary		Update a bio template
+// @Description	Requires the admin role.
+// @Tags			Bio templates
+// @Accept		json
+// @Produce		json
+// @Param			id	path	int	true	"Template ID"
+// @Param			body	body	store.BioTemplateInput	true	"The template"
+// @Success		200	{object}	store.BioTemplate
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Template not found"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Validation failed; see error.fields"
+// @Security		BearerAuth
+// @Router			/v1/bio-templates/{id} [put]
 func (m *Module) update(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
@@ -63,6 +100,18 @@ func (m *Module) update(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, t)
 }
 
+// @Summary		Delete a bio template
+// @Description	Requires the admin role.
+// @Tags			Bio templates
+// @Produce		json
+// @Param			id	path	int	true	"Template ID"
+// @Success		204	"No Content"
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Template not found"
+// @Security		BearerAuth
+// @Router			/v1/bio-templates/{id} [delete]
 func (m *Module) delete(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {

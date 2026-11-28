@@ -123,6 +123,21 @@ type Router struct {
 	// PasswordChangeAllowed lists the route patterns a user with a temporary password
 	// may still call (everything else that needs a session is refused).
 	PasswordChangeAllowed map[string]bool
+	// patterns records every registered pattern (shared with WithGate copies).
+	patterns *[]string
+}
+
+// NewRouter returns a router on mux that records the patterns it registers.
+func NewRouter(mux *http.ServeMux, logger *slog.Logger) *Router {
+	return &Router{Mux: mux, Logger: logger, PasswordChangeAllowed: map[string]bool{}, patterns: &[]string{}}
+}
+
+// Patterns lists every pattern registered so far, e.g. "GET /api/v1/persons/{id}".
+func (rt *Router) Patterns() []string {
+	if rt.patterns == nil {
+		return nil
+	}
+	return append([]string(nil), *rt.patterns...)
 }
 
 // ErrPasswordChangeRequired is returned to users who must replace a temporary password.
@@ -131,6 +146,9 @@ var ErrPasswordChangeRequired = Errorf(http.StatusForbidden, "password_change_re
 
 // Handle registers pattern (Go 1.22 mux syntax, e.g. "GET /api/v1/persons/{id}").
 func (rt *Router) Handle(pattern string, access Access, h HandlerFunc) {
+	if rt.patterns != nil {
+		*rt.patterns = append(*rt.patterns, pattern)
+	}
 	gate := rt.Gate
 	allowedDuringChange := rt.PasswordChangeAllowed[pattern]
 	rt.Mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
@@ -162,7 +180,7 @@ func (rt *Router) Handle(pattern string, access Access, h HandlerFunc) {
 
 // WithGate returns a copy of the router that applies gate to every route.
 func (rt *Router) WithGate(gate func(r *http.Request) error) *Router {
-	return &Router{Mux: rt.Mux, Logger: rt.Logger, Gate: gate, PasswordChangeAllowed: rt.PasswordChangeAllowed}
+	return &Router{Mux: rt.Mux, Logger: rt.Logger, Gate: gate, PasswordChangeAllowed: rt.PasswordChangeAllowed, patterns: rt.patterns}
 }
 
 // WriteJSON writes v as JSON with status.
@@ -264,6 +282,12 @@ func QueryID(r *http.Request, name string) (*int64, error) {
 		return nil, BadRequest("invalid %s", name)
 	}
 	return &id, nil
+}
+
+// ErrorResponse is the JSON envelope of every API error:
+// {"error":{"code":"not_found","message":"…","fields":{…}}}.
+type ErrorResponse struct {
+	Error *Error `json:"error"`
 }
 
 // Page is a paginated list response.

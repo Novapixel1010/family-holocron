@@ -97,6 +97,23 @@ func notFound(err error) error {
 	return err
 }
 
+// @Summary		List research tasks
+// @Description	Requires the Research Tasks plugin to be on (404 otherwise). Requires any signed-in user (viewer or above).
+// @Tags			Research tasks
+// @Produce		json
+// @Param			status	query	string	false	"Comma-separated statuses (open, in_progress, blocked, done)"
+// @Param			priority	query	string	false	"Priority"	Enums(low, normal, high)
+// @Param			tag	query	string	false	"Tag"
+// @Param			q	query	string	false	"Text search"
+// @Param			personId	query	int	false	"Tasks linked to this person"
+// @Param			claimedBy	query	string	false	"User ID, or me"
+// @Success		200	{array}	task.Task
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Not found, or the plugin is turned off"
+// @Security		BearerAuth
+// @Router			/v1/plugins/task/tasks [get]
 func (p *Plugin) list(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
 	f := Filter{Priority: q.Get("priority"), Tag: strings.TrimSpace(q.Get("tag")), Query: q.Get("q")}
@@ -122,6 +139,18 @@ func (p *Plugin) list(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, tasks)
 }
 
+// @Summary		Get a research task
+// @Description	Requires the Research Tasks plugin to be on (404 otherwise). Requires any signed-in user (viewer or above).
+// @Tags			Research tasks
+// @Produce		json
+// @Param			id	path	int	true	"Task ID"
+// @Success		200	{object}	task.Task
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Not found, or the plugin is turned off"
+// @Security		BearerAuth
+// @Router			/v1/plugins/task/tasks/{id} [get]
 func (p *Plugin) get(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
@@ -134,6 +163,20 @@ func (p *Plugin) get(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, t)
 }
 
+// @Summary		Create a research task
+// @Description	Requires the Research Tasks plugin to be on (404 otherwise). Requires the editor or admin role.
+// @Tags			Research tasks
+// @Accept		json
+// @Produce		json
+// @Param			body	body	task.Input	true	"The task"
+// @Success		201	{object}	task.Task
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Not found, or the plugin is turned off"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Validation failed; see error.fields"
+// @Security		BearerAuth
+// @Router			/v1/plugins/task/tasks [post]
 func (p *Plugin) create(w http.ResponseWriter, r *http.Request) error {
 	var in Input
 	if err := apiutil.Decode(r, &in); err != nil {
@@ -146,6 +189,21 @@ func (p *Plugin) create(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.Created(w, t)
 }
 
+// @Summary		Update a research task
+// @Description	Requires the Research Tasks plugin to be on (404 otherwise). Requires the editor or admin role.
+// @Tags			Research tasks
+// @Accept		json
+// @Produce		json
+// @Param			id	path	int	true	"Task ID"
+// @Param			body	body	task.Input	true	"The task"
+// @Success		200	{object}	task.Task
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Not found, or the plugin is turned off"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Validation failed; see error.fields"
+// @Security		BearerAuth
+// @Router			/v1/plugins/task/tasks/{id} [put]
 func (p *Plugin) update(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
@@ -162,6 +220,18 @@ func (p *Plugin) update(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, t)
 }
 
+// @Summary		Delete a research task
+// @Description	Requires the Research Tasks plugin to be on (404 otherwise). Requires the editor or admin role.
+// @Tags			Research tasks
+// @Produce		json
+// @Param			id	path	int	true	"Task ID"
+// @Success		204	"No Content"
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Not found, or the plugin is turned off"
+// @Security		BearerAuth
+// @Router			/v1/plugins/task/tasks/{id} [delete]
 func (p *Plugin) delete(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
@@ -173,14 +243,27 @@ func (p *Plugin) delete(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.NoContent(w)
 }
 
+// @Summary		Claim a research task
+// @Description	Requires the Research Tasks plugin to be on (404 otherwise). Set takeOver to claim a task someone else holds. Requires the editor or admin role.
+// @Tags			Research tasks
+// @Accept		json
+// @Produce		json
+// @Param			id	path	int	true	"Task ID"
+// @Param			body	body	task.ClaimRequest	false	"Optional"
+// @Success		200	{object}	task.Task
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Not found, or the plugin is turned off"
+// @Failure		409	{object}	apiutil.ErrorResponse	"Already claimed by someone else"
+// @Security		BearerAuth
+// @Router			/v1/plugins/task/tasks/{id}/claim [post]
 func (p *Plugin) claim(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
 		return err
 	}
-	var in struct {
-		TakeOver bool `json:"takeOver"`
-	}
+	var in ClaimRequest
 	if r.ContentLength != 0 {
 		if err := apiutil.Decode(r, &in); err != nil {
 			return err
@@ -193,6 +276,19 @@ func (p *Plugin) claim(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, t)
 }
 
+// @Summary		Release a research task
+// @Description	Requires the Research Tasks plugin to be on (404 otherwise). The task becomes open again. Requires the editor or admin role.
+// @Tags			Research tasks
+// @Produce		json
+// @Param			id	path	int	true	"Task ID"
+// @Success		200	{object}	task.Task
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Not found, or the plugin is turned off"
+// @Failure		409	{object}	apiutil.ErrorResponse	"Not claimed by you"
+// @Security		BearerAuth
+// @Router			/v1/plugins/task/tasks/{id}/unclaim [post]
 func (p *Plugin) unclaim(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
@@ -206,10 +302,26 @@ func (p *Plugin) unclaim(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, t)
 }
 
+// @Summary		List task tags
+// @Description	Requires the Research Tasks plugin to be on (404 otherwise). Tags in use with their counts. Requires any signed-in user (viewer or above).
+// @Tags			Research tasks
+// @Produce		json
+// @Success		200	{array}	task.TagCount
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Not found, or the plugin is turned off"
+// @Security		BearerAuth
+// @Router			/v1/plugins/task/tags [get]
 func (p *Plugin) tags(w http.ResponseWriter, r *http.Request) error {
 	tags, err := p.repo.Tags(r.Context())
 	if err != nil {
 		return err
 	}
 	return apiutil.OK(w, tags)
+}
+
+// ClaimRequest is the optional body of POST /tasks/{id}/claim.
+type ClaimRequest struct {
+	// TakeOver claims a task someone else has claimed.
+	TakeOver bool `json:"takeOver"`
 }

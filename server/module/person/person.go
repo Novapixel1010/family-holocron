@@ -36,6 +36,21 @@ func (m *Module) Register(rt *apiutil.Router) {
 	rt.Handle("DELETE /api/v1/notes/{id}", apiutil.Editor, m.deleteNote)
 }
 
+// @Summary		List people
+// @Description	Searches and pages through people. Requires any signed-in user (viewer or above).
+// @Tags			People
+// @Produce		json
+// @Param			q	query	string	false	"Name search"
+// @Param			sort	query	string	false	"Sort order"	Enums(name, birth, updated)
+// @Param			ids	query	string	false	"Comma-separated person IDs"
+// @Param			limit	query	int	false	"Page size (1–1000)"	default(50)
+// @Param			offset	query	int	false	"Offset"	default(0)
+// @Success		200	{object}	person.PersonPage
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Security		BearerAuth
+// @Router			/v1/persons [get]
 func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
 	find := store.FindPerson{
@@ -58,9 +73,22 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return apiutil.OK(w, apiutil.Page[*store.Person]{Items: items, Total: total})
+	return apiutil.OK(w, PersonPage{Items: items, Total: total})
 }
 
+// @Summary		Create a person
+// @Description	Dates are YYYY-MM-DD (or YYYY-MM / YYYY). Requires the editor or admin role.
+// @Tags			People
+// @Accept		json
+// @Produce		json
+// @Param			body	body	store.PersonInput	true	"The person"
+// @Success		201	{object}	store.Person
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Validation failed; see error.fields"
+// @Security		BearerAuth
+// @Router			/v1/persons [post]
 func (m *Module) create(w http.ResponseWriter, r *http.Request) error {
 	var in store.PersonInput
 	if err := apiutil.Decode(r, &in); err != nil {
@@ -76,6 +104,18 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.Created(w, p)
 }
 
+// @Summary		Get a person
+// @Description	Requires any signed-in user (viewer or above).
+// @Tags			People
+// @Produce		json
+// @Param			id	path	int	true	"Person ID"
+// @Success		200	{object}	store.Person
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Person not found"
+// @Security		BearerAuth
+// @Router			/v1/persons/{id} [get]
 func (m *Module) get(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
@@ -95,6 +135,21 @@ func notFound(err error, what string) error {
 	return err
 }
 
+// @Summary		Update a person
+// @Description	Replaces the person's editable fields. Requires the editor or admin role.
+// @Tags			People
+// @Accept		json
+// @Produce		json
+// @Param			id	path	int	true	"Person ID"
+// @Param			body	body	store.PersonInput	true	"The person"
+// @Success		200	{object}	store.Person
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Person not found"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Validation failed; see error.fields"
+// @Security		BearerAuth
+// @Router			/v1/persons/{id} [put]
 func (m *Module) update(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
@@ -118,6 +173,18 @@ func (m *Module) update(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, p)
 }
 
+// @Summary		Delete a person
+// @Description	Also removes their relationships and notes. Requires the editor or admin role.
+// @Tags			People
+// @Produce		json
+// @Param			id	path	int	true	"Person ID"
+// @Success		204	"No Content"
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Person not found"
+// @Security		BearerAuth
+// @Router			/v1/persons/{id} [delete]
 func (m *Module) delete(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
@@ -127,6 +194,12 @@ func (m *Module) delete(w http.ResponseWriter, r *http.Request) error {
 		return notFound(err, "Person")
 	}
 	return apiutil.NoContent(w)
+}
+
+// PersonPage is one page of people and the total number matching.
+type PersonPage struct {
+	Items []*store.Person `json:"items"`
+	Total int             `json:"total"`
 }
 
 // Relative is a person together with the relationship that links them.
@@ -143,6 +216,18 @@ type Family struct {
 	Siblings []Relative `json:"siblings"`
 }
 
+// @Summary		Immediate family
+// @Description	Parents, spouses, children and siblings of a person. Requires any signed-in user (viewer or above).
+// @Tags			People
+// @Produce		json
+// @Param			id	path	int	true	"Person ID"
+// @Success		200	{object}	person.Family
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Person not found"
+// @Security		BearerAuth
+// @Router			/v1/persons/{id}/family [get]
 func (m *Module) family(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
@@ -217,6 +302,18 @@ func (m *Module) family(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, fam)
 }
 
+// @Summary		List relationships
+// @Description	Requires any signed-in user (viewer or above).
+// @Tags			Relationships
+// @Produce		json
+// @Param			personId	query	int	false	"Only relationships involving this person"
+// @Param			type	query	string	false	"Relationship type"	Enums(parent, spouse)
+// @Success		200	{array}	store.Relationship
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Security		BearerAuth
+// @Router			/v1/relationships [get]
 func (m *Module) listRels(w http.ResponseWriter, r *http.Request) error {
 	pid, err := apiutil.QueryID(r, "personId")
 	if err != nil {
@@ -229,6 +326,20 @@ func (m *Module) listRels(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, rels)
 }
 
+// @Summary		Create a relationship
+// @Description	parent links person1 (parent) to person2 (child); spouse links two partners. Parent cycles are refused. Requires the editor or admin role.
+// @Tags			Relationships
+// @Accept		json
+// @Produce		json
+// @Param			body	body	store.RelationshipInput	true	"The relationship"
+// @Success		201	{object}	store.Relationship
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		409	{object}	apiutil.ErrorResponse	"Duplicate or cyclic relationship"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Validation failed; see error.fields"
+// @Security		BearerAuth
+// @Router			/v1/relationships [post]
 func (m *Module) createRel(w http.ResponseWriter, r *http.Request) error {
 	var in store.RelationshipInput
 	if err := apiutil.Decode(r, &in); err != nil {
@@ -244,6 +355,18 @@ func (m *Module) createRel(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.Created(w, rel)
 }
 
+// @Summary		Get a relationship
+// @Description	Requires any signed-in user (viewer or above).
+// @Tags			Relationships
+// @Produce		json
+// @Param			id	path	int	true	"Relationship ID"
+// @Success		200	{object}	store.Relationship
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Relationship not found"
+// @Security		BearerAuth
+// @Router			/v1/relationships/{id} [get]
 func (m *Module) getRel(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
@@ -256,6 +379,22 @@ func (m *Module) getRel(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, rel)
 }
 
+// @Summary		Update a relationship
+// @Description	Requires the editor or admin role.
+// @Tags			Relationships
+// @Accept		json
+// @Produce		json
+// @Param			id	path	int	true	"Relationship ID"
+// @Param			body	body	store.RelationshipInput	true	"The relationship"
+// @Success		200	{object}	store.Relationship
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Relationship not found"
+// @Failure		409	{object}	apiutil.ErrorResponse	"Duplicate or cyclic relationship"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Validation failed; see error.fields"
+// @Security		BearerAuth
+// @Router			/v1/relationships/{id} [put]
 func (m *Module) updateRel(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
@@ -279,6 +418,18 @@ func (m *Module) updateRel(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, rel)
 }
 
+// @Summary		Delete a relationship
+// @Description	Requires the editor or admin role.
+// @Tags			Relationships
+// @Produce		json
+// @Param			id	path	int	true	"Relationship ID"
+// @Success		204	"No Content"
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Relationship not found"
+// @Security		BearerAuth
+// @Router			/v1/relationships/{id} [delete]
 func (m *Module) deleteRel(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
@@ -290,6 +441,18 @@ func (m *Module) deleteRel(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.NoContent(w)
 }
 
+// @Summary		List a person's notes
+// @Description	Requires any signed-in user (viewer or above).
+// @Tags			Notes
+// @Produce		json
+// @Param			id	path	int	true	"Person ID"
+// @Success		200	{array}	store.Note
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Person not found"
+// @Security		BearerAuth
+// @Router			/v1/persons/{id}/notes [get]
 func (m *Module) listNotes(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
@@ -305,6 +468,21 @@ func (m *Module) listNotes(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, notes)
 }
 
+// @Summary		Add a note to a person
+// @Description	Requires the editor or admin role.
+// @Tags			Notes
+// @Accept		json
+// @Produce		json
+// @Param			id	path	int	true	"Person ID"
+// @Param			body	body	store.NoteInput	true	"The note (Markdown)"
+// @Success		201	{object}	store.Note
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Person not found"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Validation failed; see error.fields"
+// @Security		BearerAuth
+// @Router			/v1/persons/{id}/notes [post]
 func (m *Module) createNote(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
@@ -321,6 +499,21 @@ func (m *Module) createNote(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.Created(w, n)
 }
 
+// @Summary		Update a note
+// @Description	Requires the editor or admin role.
+// @Tags			Notes
+// @Accept		json
+// @Produce		json
+// @Param			id	path	int	true	"Note ID"
+// @Param			body	body	store.NoteInput	true	"The note (Markdown)"
+// @Success		200	{object}	store.Note
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Note not found"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Validation failed; see error.fields"
+// @Security		BearerAuth
+// @Router			/v1/notes/{id} [put]
 func (m *Module) updateNote(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
@@ -337,6 +530,18 @@ func (m *Module) updateNote(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, n)
 }
 
+// @Summary		Delete a note
+// @Description	Requires the editor or admin role.
+// @Tags			Notes
+// @Produce		json
+// @Param			id	path	int	true	"Note ID"
+// @Success		204	"No Content"
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Note not found"
+// @Security		BearerAuth
+// @Router			/v1/notes/{id} [delete]
 func (m *Module) deleteNote(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {

@@ -22,6 +22,22 @@ type Response struct {
 	NextBefore int64               `json:"nextBefore"` // 0 when there are no more entries
 }
 
+// @Summary		Activity log
+// @Description	Who changed what, newest first. Page with before=nextBefore. Requires any signed-in user (viewer or above).
+// @Tags			Activity
+// @Produce		json
+// @Param			entityType	query	string	false	"Entity type"	Enums(person, relationship, event, note, media, user, system, setting)
+// @Param			entityId	query	int	false	"Entity ID"
+// @Param			personId	query	int	false	"Changes concerning this person"
+// @Param			userId	query	int	false	"Changes made by this user"
+// @Param			before	query	int	false	"Cursor: entries older than this ID"
+// @Param			limit	query	int	false	"Page size (1–200)"	default(50)
+// @Success		200	{object}	audit.Response
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Security		BearerAuth
+// @Router			/v1/audit [get]
 func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
 	f := store.FindAudit{EntityType: r.URL.Query().Get("entityType"), Limit: apiutil.QueryInt(r, "limit", 50, 1, 200)}
 	var err error

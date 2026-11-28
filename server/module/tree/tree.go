@@ -68,6 +68,20 @@ type Response struct {
 	Links       []GraphLink   `json:"links"`
 }
 
+// @Summary		Family tree
+// @Description	Ancestors or descendants of a person as a de-duplicated graph (people + links) and a nested root. Requires any signed-in user (viewer or above).
+// @Tags			Tree
+// @Produce		json
+// @Param			id	path	int	true	"Root person ID"
+// @Param			direction	query	string	false	"Direction"	Enums(ancestors, descendants)	default(ancestors)
+// @Param			generations	query	int	false	"Generations (1–12)"	default(4)
+// @Success		200	{object}	tree.Response
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Person not found"
+// @Security		BearerAuth
+// @Router			/v1/tree/{id} [get]
 func (m *Module) get(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {

@@ -82,6 +82,16 @@ type Summary struct {
 	ChangesRecorded int     `json:"changesRecorded"`
 }
 
+// @Summary		Family statistics
+// @Description	Requires the Statistics plugin to be on (404 otherwise). Requires any signed-in user (viewer or above).
+// @Tags			Statistics
+// @Produce		json
+// @Success		200	{object}	stats.Summary
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Not found, or the plugin is turned off"
+// @Security		BearerAuth
+// @Router			/v1/plugins/stats/summary [get]
 func (p *Plugin) summary(w http.ResponseWriter, r *http.Request) error {
 	people, _, err := p.store.ListPersons(r.Context(), store.FindPerson{})
 	if err != nil {

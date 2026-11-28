@@ -131,15 +131,28 @@ func (m *Module) Register(rt *apiutil.Router) {
 	rt.Handle("PATCH /api/v1/users/{id}", apiutil.Admin, m.updateUser)
 }
 
-type credentials struct {
+// Credentials is the body of first-admin setup and sign-in (the identifier
+// may be a username or an email address when signing in).
+type Credentials struct {
 	Username    string `json:"username"`
 	Password    string `json:"password"`
 	DisplayName string `json:"displayName"`
 	Email       string `json:"email"`
 }
 
+// @Summary		Create the first admin
+// @Description	One-time setup of a fresh instance: creates the first admin account and signs it in (sets the session cookie). No sign-in required.
+// @Tags			Auth
+// @Accept		json
+// @Produce		json
+// @Param			body	body	auth.Credentials	true	"Username, password, display name and email"
+// @Success		201	{object}	store.User
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		409	{object}	apiutil.ErrorResponse	"Setup already completed"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Validation failed; see error.fields"
+// @Router			/v1/auth/setup [post]
 func (m *Module) setup(w http.ResponseWriter, r *http.Request) error {
-	var in credentials
+	var in Credentials
 	if err := apiutil.Decode(r, &in); err != nil {
 		return err
 	}
@@ -171,17 +184,44 @@ var PasswordChangeRoutes = []string{RouteMe, RouteChangePassword, RouteSignOut}
 
 // identityProviders lists configured identity providers for the sign-in screen.
 // None exist yet; the route is reserved so the client can rely on it.
+//
+// @Summary		List identity providers
+// @Description	Reserved for single sign-on (OIDC / OAuth2). Always an empty list for now. No sign-in required.
+// @Tags			Auth
+// @Produce		json
+// @Success		200	{array}	object
+// @Router			/v1/identity-providers [get]
 func (m *Module) identityProviders(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, []any{})
 }
 
 // oauthCallback is reserved for identity-provider redirects (OIDC / OAuth2).
+//
+// @Summary		Identity-provider callback
+// @Description	Reserved for single sign-on redirects. Not implemented yet. No sign-in required.
+// @Tags			Auth
+// @Produce		json
+// @Success		200	{object}	store.User
+// @Failure		501	{object}	apiutil.ErrorResponse	"Single sign-on is not configured"
+// @Router			/v1/auth/oauth/callback [get]
 func (m *Module) oauthCallback(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.Errorf(http.StatusNotImplemented, "identity_provider_unavailable", "Single sign-on is not configured on this server.")
 }
 
+// @Summary		Sign in
+// @Description	Signs in with a username or email address and a password and sets the HttpOnly session cookie. The response includes mustChangePassword. No sign-in required.
+// @Tags			Auth
+// @Accept		json
+// @Produce		json
+// @Param			body	body	auth.Credentials	true	"username (or email) and password"
+// @Success		200	{object}	store.User
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Incorrect username or password"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Account disabled"
+// @Failure		429	{object}	apiutil.ErrorResponse	"Too many failed attempts"
+// @Router			/v1/auth/signin [post]
 func (m *Module) signIn(w http.ResponseWriter, r *http.Request) error {
-	var in credentials
+	var in Credentials
 	if err := apiutil.Decode(r, &in); err != nil {
 		return err
 	}
@@ -243,6 +283,12 @@ func (m *Module) startSession(w http.ResponseWriter, r *http.Request, u *store.U
 	return nil
 }
 
+// @Summary		Sign out
+// @Description	Ends the current browser session and clears the cookie. Has no effect on access tokens. No sign-in required.
+// @Tags			Auth
+// @Produce		json
+// @Success		204	"No Content"
+// @Router			/v1/auth/signout [post]
 func (m *Module) signOut(w http.ResponseWriter, r *http.Request) error {
 	if th := apiutil.SessionFrom(r.Context()); th != "" {
 		if err := m.Store.DeleteSession(r.Context(), th); err != nil {
@@ -253,17 +299,40 @@ func (m *Module) signOut(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.NoContent(w)
 }
 
+// @Summary		Current user
+// @Description	Returns the signed-in user (or the owner of the access token). Requires any signed-in user (viewer or above).
+// @Tags			Auth
+// @Produce		json
+// @Success		200	{object}	store.User
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Security		BearerAuth
+// @Router			/v1/auth/me [get]
 func (m *Module) me(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, apiutil.UserFrom(r.Context()))
 }
 
-type profileUpdate struct {
+// ProfileUpdate is a partial update of the caller's own profile.
+type ProfileUpdate struct {
 	DisplayName *string `json:"displayName"`
 	Email       *string `json:"email"`
 }
 
+// @Summary		Update own profile
+// @Description	Changes the caller's display name and/or email. Requires any signed-in user (viewer or above).
+// @Tags			Auth
+// @Accept		json
+// @Produce		json
+// @Param			body	body	auth.ProfileUpdate	true	"Fields to change"
+// @Success		200	{object}	store.User
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Validation failed; see error.fields"
+// @Security		BearerAuth
+// @Router			/v1/auth/me [patch]
 func (m *Module) updateMe(w http.ResponseWriter, r *http.Request) error {
-	var in profileUpdate
+	var in ProfileUpdate
 	if err := apiutil.Decode(r, &in); err != nil {
 		return err
 	}
@@ -277,11 +346,22 @@ func (m *Module) updateMe(w http.ResponseWriter, r *http.Request) error {
 
 // changePassword changes the caller's local password and clears mustChangePassword.
 // It checks the current password, the length rules, and that the new one differs.
+//
+// @Summary		Change own password
+// @Description	Checks the current password and replaces it (8–72 characters, different from the current one). Clears mustChangePassword and signs out the caller's other browser sessions. Requires any signed-in user (viewer or above).
+// @Tags			Auth
+// @Accept		json
+// @Produce		json
+// @Param			body	body	auth.ChangePasswordRequest	true	"Current and new password"
+// @Success		200	{object}	store.User
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request, or the account has no local password"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Validation failed; see error.fields"
+// @Security		BearerAuth
+// @Router			/v1/auth/change-password [post]
 func (m *Module) changePassword(w http.ResponseWriter, r *http.Request) error {
-	var in struct {
-		CurrentPassword string `json:"currentPassword"`
-		NewPassword     string `json:"newPassword"`
-	}
+	var in ChangePasswordRequest
 	if err := apiutil.Decode(r, &in); err != nil {
 		return err
 	}
@@ -316,6 +396,15 @@ func (m *Module) changePassword(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, updated)
 }
 
+// @Summary		List users
+// @Description	All accounts, for attribution and user management. Emails are only shown to admins. Requires any signed-in user (viewer or above).
+// @Tags			Users
+// @Produce		json
+// @Success		200	{array}	store.User
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Security		BearerAuth
+// @Router			/v1/users [get]
 func (m *Module) listUsers(w http.ResponseWriter, r *http.Request) error {
 	users, err := m.Store.ListUsers(r.Context())
 	if err != nil {
@@ -333,13 +422,21 @@ func (m *Module) listUsers(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, users)
 }
 
+// @Summary		Create a user
+// @Description	Creates an account. Set mustChangePassword to make the password temporary: the user must change it at their next sign-in. Requires the admin role.
+// @Tags			Users
+// @Accept		json
+// @Produce		json
+// @Param			body	body	auth.CreateUserRequest	true	"The new account"
+// @Success		201	{object}	store.User
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Validation failed; see error.fields"
+// @Security		BearerAuth
+// @Router			/v1/users [post]
 func (m *Module) createUser(w http.ResponseWriter, r *http.Request) error {
-	var in struct {
-		credentials
-		Role store.Role `json:"role"`
-		// MustChangePassword marks the password as temporary: the user must change it at first sign-in.
-		MustChangePassword bool `json:"mustChangePassword"`
-	}
+	var in CreateUserRequest
 	if err := apiutil.Decode(r, &in); err != nil {
 		return err
 	}
@@ -357,21 +454,27 @@ func (m *Module) createUser(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.Created(w, u)
 }
 
+// @Summary		Update a user
+// @Description	Changes role, status, profile or password. A new password signs the user out everywhere; with mustChangePassword it is temporary. Requires the admin role.
+// @Tags			Users
+// @Accept		json
+// @Produce		json
+// @Param			id	path	int	true	"User ID"
+// @Param			body	body	auth.UpdateUserRequest	true	"Fields to change"
+// @Success		200	{object}	store.User
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"User not found"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Validation failed; see error.fields"
+// @Security		BearerAuth
+// @Router			/v1/users/{id} [patch]
 func (m *Module) updateUser(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
 		return err
 	}
-	var in struct {
-		DisplayName *string           `json:"displayName"`
-		Email       *string           `json:"email"`
-		Role        *store.Role       `json:"role"`
-		Status      *store.UserStatus `json:"status"`
-		Password    *string           `json:"password"`
-		// MustChangePassword with a new password marks it temporary; a new password
-		// without it is a regular password (and clears any earlier requirement).
-		MustChangePassword *bool `json:"mustChangePassword"`
-	}
+	var in UpdateUserRequest
 	if err := apiutil.Decode(r, &in); err != nil {
 		return err
 	}
@@ -395,6 +498,32 @@ func (m *Module) updateUser(w http.ResponseWriter, r *http.Request) error {
 		_ = m.Store.DeleteUserSessions(r.Context(), id, apiutil.SessionFrom(r.Context()))
 	}
 	return apiutil.OK(w, u)
+}
+
+// ChangePasswordRequest is the body of POST /auth/change-password.
+type ChangePasswordRequest struct {
+	CurrentPassword string `json:"currentPassword"`
+	NewPassword     string `json:"newPassword"`
+}
+
+// CreateUserRequest is the body of POST /users.
+type CreateUserRequest struct {
+	Credentials
+	Role store.Role `json:"role" enums:"admin,editor,viewer"`
+	// MustChangePassword marks the password as temporary: the user must change it at first sign-in.
+	MustChangePassword bool `json:"mustChangePassword"`
+}
+
+// UpdateUserRequest is the body of PATCH /users/{id}; omitted fields are unchanged.
+type UpdateUserRequest struct {
+	DisplayName *string           `json:"displayName"`
+	Email       *string           `json:"email"`
+	Role        *store.Role       `json:"role" enums:"admin,editor,viewer"`
+	Status      *store.UserStatus `json:"status" enums:"active,disabled"`
+	Password    *string           `json:"password"`
+	// MustChangePassword with a new password marks it temporary; a new password
+	// without it is a regular password (and clears any earlier requirement).
+	MustChangePassword *bool `json:"mustChangePassword"`
 }
 
 // limiter is a small in-memory failure counter for sign-in attempts.

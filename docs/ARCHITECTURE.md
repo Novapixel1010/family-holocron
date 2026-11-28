@@ -26,6 +26,8 @@ family-holocron/
 │       └── migration/       # embedded, versioned *.sql migrations
 ├── server/
 │   ├── server.go            # wiring: modules, plugins, frontend, middleware
+│   ├── apidoc.go            # OpenAPI general info, //go:generate swag, /api/docs mount
+│   ├── apidocs/             # generated spec (make docs) — do not edit by hand
 │   ├── apiutil/             # router w/ access levels, JSON + error helpers, auth ctx
 │   ├── frontend/            # go:embed of web build output + SPA fallback
 │   └── module/              # one package per domain
@@ -119,6 +121,7 @@ Access levels: **public**, **viewer** (any signed-in user), **editor**, **admin*
 | Method & path | Access | Notes |
 |---|---|---|
 | `GET /healthz` | public | liveness + DB ping (used by Docker healthcheck) |
+| `GET /api/docs/` · `GET /api/openapi.json` (= `/api/docs/doc.json`) | public | Swagger UI and the generated OpenAPI 2.0 spec (base path `/api`); see "API documentation" below |
 | `GET /api/v1/status` | public | version, `setupRequired` |
 | `POST /api/v1/auth/setup` | public | creates the first admin; 409 once any user exists |
 | `POST /api/v1/auth/signin` · `POST /auth/signout` · `GET /auth/me` | public/viewer | cookie session (HttpOnly, SameSite=Lax); sign in with username or email; responses include `mustChangePassword` |
@@ -154,6 +157,18 @@ shared router refuses every non-public route except `GET /auth/me`,
 `POST /auth/change-password` and `POST /auth/signout` with
 `403 {"error":{"code":"password_change_required"}}`, and the SPA shows only the
 Change Temporary Password screen.
+
+**API documentation.** Handlers carry [swag](https://github.com/swaggo/swag)
+annotations (`@Summary`, `@Param`, `@Success`, `@Failure`, `@Security BearerAuth`,
+`@Router`); the general info lives in `server/apidoc.go`. `make docs` (=
+`go generate ./server`, which runs the `swag` tool pinned in `go.mod`) writes the
+spec to `server/apidocs`, which the binary embeds and serves with
+`swaggo/http-swagger` (the router is the standard library `net/http` ServeMux, not
+Echo). The Docker build regenerates it before compiling, and
+`TestAPIDocsCoverEveryRoute` fails when a registered route (core or plugin) has no
+documented operation or the spec lists a route that no longer exists. Swagger UI's
+"Authorize" takes `Bearer fh_pat_…`; its page gets a CSP that allows its inline
+boot script, while the app's own CSP is unchanged.
 
 **Personal access tokens** (modeled on usememos/memos). Scripts and integrations send
 `Authorization: Bearer fh_pat_<32 base62 chars>` (from `crypto/rand`). The auth

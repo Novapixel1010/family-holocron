@@ -28,8 +28,23 @@ func (m *Module) Register(rt *apiutil.Router) {
 	rt.Handle("GET /api/v1/timeline", apiutil.Viewer, m.timeline)
 }
 
+// @Summary		Event types
+// @Description	The event types events can have, plus the vital types shown on the timeline. Requires any signed-in user (viewer or above).
+// @Tags			Events
+// @Produce		json
+// @Success		200	{object}	timeline.TypesResponse
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Security		BearerAuth
+// @Router			/v1/event-types [get]
 func (m *Module) types(w http.ResponseWriter, r *http.Request) error {
-	return apiutil.OK(w, map[string]any{"eventTypes": store.AllEventTypes(), "vitalTypes": []string{"birth", "death"}})
+	return apiutil.OK(w, TypesResponse{EventTypes: store.AllEventTypes(), VitalTypes: []string{"birth", "death"}})
+}
+
+// TypesResponse lists the event types the timeline understands.
+type TypesResponse struct {
+	EventTypes []string `json:"eventTypes"`
+	VitalTypes []string `json:"vitalTypes"`
 }
 
 func splitList(s string) []string {
@@ -42,6 +57,18 @@ func splitList(s string) []string {
 	return out
 }
 
+// @Summary		List events
+// @Description	Requires any signed-in user (viewer or above).
+// @Tags			Events
+// @Produce		json
+// @Param			personId	query	int	false	"Only events this person takes part in"
+// @Param			types	query	string	false	"Comma-separated event types"
+// @Success		200	{array}	store.Event
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Security		BearerAuth
+// @Router			/v1/events [get]
 func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
 	pid, err := apiutil.QueryID(r, "personId")
 	if err != nil {
@@ -54,6 +81,19 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, events)
 }
 
+// @Summary		Create an event
+// @Description	Participants are included inline. Dates are YYYY-MM-DD (or YYYY-MM / YYYY). Requires the editor or admin role.
+// @Tags			Events
+// @Accept		json
+// @Produce		json
+// @Param			body	body	store.EventInput	true	"The event"
+// @Success		201	{object}	store.Event
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Validation failed; see error.fields"
+// @Security		BearerAuth
+// @Router			/v1/events [post]
 func (m *Module) create(w http.ResponseWriter, r *http.Request) error {
 	var in store.EventInput
 	if err := apiutil.Decode(r, &in); err != nil {
@@ -69,6 +109,18 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.Created(w, e)
 }
 
+// @Summary		Get an event
+// @Description	Requires any signed-in user (viewer or above).
+// @Tags			Events
+// @Produce		json
+// @Param			id	path	int	true	"Event ID"
+// @Success		200	{object}	store.Event
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Event not found"
+// @Security		BearerAuth
+// @Router			/v1/events/{id} [get]
 func (m *Module) get(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
@@ -84,6 +136,21 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, e)
 }
 
+// @Summary		Update an event
+// @Description	Requires the editor or admin role.
+// @Tags			Events
+// @Accept		json
+// @Produce		json
+// @Param			id	path	int	true	"Event ID"
+// @Param			body	body	store.EventInput	true	"The event"
+// @Success		200	{object}	store.Event
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Event not found"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Validation failed; see error.fields"
+// @Security		BearerAuth
+// @Router			/v1/events/{id} [put]
 func (m *Module) update(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
@@ -113,6 +180,18 @@ func (m *Module) update(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, e)
 }
 
+// @Summary		Delete an event
+// @Description	Requires the editor or admin role.
+// @Tags			Events
+// @Produce		json
+// @Param			id	path	int	true	"Event ID"
+// @Success		204	"No Content"
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Event not found"
+// @Security		BearerAuth
+// @Router			/v1/events/{id} [delete]
 func (m *Module) delete(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
@@ -151,6 +230,22 @@ type Response struct {
 	Truncated bool   `json:"truncated"`
 }
 
+// @Summary		Timeline
+// @Description	Events plus births and deaths in date order. Requires any signed-in user (viewer or above).
+// @Tags			Timeline
+// @Produce		json
+// @Param			personId	query	int	false	"Only this person's timeline"
+// @Param			types	query	string	false	"Comma-separated types (event types, birth, death)"
+// @Param			q	query	string	false	"Text search"
+// @Param			from	query	string	false	"Earliest date (YYYY[-MM[-DD]])"
+// @Param			to	query	string	false	"Latest date (YYYY[-MM[-DD]])"
+// @Param			limit	query	int	false	"Maximum items (1–10000)"	default(2000)
+// @Success		200	{object}	timeline.Response
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Security		BearerAuth
+// @Router			/v1/timeline [get]
 func (m *Module) timeline(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	q := r.URL.Query()
