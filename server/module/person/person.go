@@ -94,6 +94,9 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) error {
 	if err := apiutil.Decode(r, &in); err != nil {
 		return err
 	}
+	if err := checkSex(&in); err != nil {
+		return err
+	}
 	if err := checkVitalDates(&in, nil, time.Now()); err != nil {
 		return err
 	}
@@ -128,6 +131,21 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, p)
 }
 
+// checkSex accepts only M, F or U (case-insensitive; empty means U) and answers
+// anything else, including the former X ("other"), with 400 Bad Request.
+func checkSex(in *store.PersonInput) error {
+	s := strings.ToUpper(strings.TrimSpace(in.Sex))
+	if s == "" {
+		s = store.SexUnknown
+	}
+	if !store.ValidSex(s) {
+		return &apiutil.Error{Status: http.StatusBadRequest, Code: "invalid_sex",
+			Message: "Sex must be Male (M), Female (F) or Unknown (U).", Fields: map[string]string{"sex": store.SexError}}
+	}
+	in.Sex = s
+	return nil
+}
+
 func notFound(err error, what string) error {
 	if err == store.ErrNotFound {
 		return apiutil.NotFound(what)
@@ -157,6 +175,9 @@ func (m *Module) update(w http.ResponseWriter, r *http.Request) error {
 	}
 	var in store.PersonInput
 	if err := apiutil.Decode(r, &in); err != nil {
+		return err
+	}
+	if err := checkSex(&in); err != nil {
 		return err
 	}
 	before, err := m.Store.GetPerson(r.Context(), id)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatGenDate, isSortableDate, lifespan, titleCase, yearOf } from "./format";
+import { formatGenDate, isSortableDate, lifespan, SEX_LABEL, SEX_OPTIONS, STATUS_OPTIONS, titleCase, vitalStatus, yearOf } from "./format";
 
 describe("formatGenDate", () => {
   it("formats ISO and GEDCOM dates", () => {
@@ -28,5 +28,20 @@ describe("helpers", () => {
     expect(lifespan({ birthDate: "", deathDate: "", deceased: true })).toBe("Deceased");
     expect(yearOf("ABT 1850")).toBe(1850);
     expect(titleCase("family_milestone")).toBe("Family Milestone");
+  });
+});
+
+describe("sex and status", () => {
+  it("offers only Male, Female and Unknown", () => {
+    expect(SEX_OPTIONS.map((o) => o.label)).toEqual(["Male", "Female", "Unknown"]);
+    expect(SEX_OPTIONS.map((o) => o.value)).toEqual(["M", "F", "U"]);
+    expect(Object.keys(SEX_LABEL).sort()).toEqual(["F", "M", "U"]);
+  });
+  it("derives Living or Deceased", () => {
+    expect(STATUS_OPTIONS.map((o) => o.label)).toEqual(["Living", "Deceased"]);
+    expect(vitalStatus({ deceased: false, deathDate: "" })).toBe("living");
+    expect(vitalStatus({ deceased: true, deathDate: "" })).toBe("deceased");
+    expect(vitalStatus({ deceased: false, deathDate: "1970-01-01" })).toBe("deceased");
+    expect(vitalStatus({ deceased: false, deathDate: "", deathPlace: "Leeds" })).toBe("deceased");
   });
 });

@@ -1,4 +1,4 @@
-import type { Person, UserRef } from "@/api/types";
+import type { Person, Sex, UserRef } from "@/api/types";
 
 export function personName(p: Pick<Person, "givenName" | "surname"> | null | undefined): string {
   if (!p) return "Unknown person";
@@ -95,7 +95,23 @@ export function titleCase(s: string): string {
   return s.replace(/(^|[\s_-])(\w)/g, (_, sep, c) => (sep === "_" || sep === "-" ? " " : sep) + c.toUpperCase());
 }
 
-export const SEX_LABEL: Record<string, string> = { M: "Male", F: "Female", X: "Other", U: "Unknown" };
+export const SEX_LABEL: Record<string, string> = { M: "Male", F: "Female", U: "Unknown" };
+
+/** Options for every Sex selector: Male, Female, Unknown. */
+export const SEX_OPTIONS: { value: Sex; label: string }[] = [
+  { value: "M", label: "Male" }, { value: "F", label: "Female" }, { value: "U", label: "Unknown" },
+];
+
+export type VitalStatus = "living" | "deceased";
+
+export const STATUS_OPTIONS: { value: VitalStatus; label: string }[] = [
+  { value: "living", label: "Living" }, { value: "deceased", label: "Deceased" },
+];
+
+/** Initial Status for a person: Deceased if flagged or any death detail is recorded. */
+export function vitalStatus(p: { deceased: boolean; deathDate: string; deathPlace?: string }): VitalStatus {
+  return p.deceased || !!p.deathDate || !!p.deathPlace ? "deceased" : "living";
+}
 
 export const EVENT_ICON: Record<string, string> = {
   birth: "✦", death: "✝", marriage: "⚭", divorce: "⚮", engagement: "◇", residence: "⌂", baptism: "≈", christening: "≈",

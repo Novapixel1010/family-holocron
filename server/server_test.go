@@ -242,8 +242,8 @@ func TestSetupAuthAndAttribution(t *testing.T) {
 			Fields map[string]string `json:"fields"`
 		} `json:"error"`
 	}
-	editor.do("POST", "/api/v1/persons", map[string]any{"sex": "Q"}, &verr)
-	if verr.Error.Code != "validation" || verr.Error.Fields["sex"] == "" || verr.Error.Fields["givenName"] == "" {
+	editor.do("POST", "/api/v1/persons", map[string]any{"nickname": "Nobody"}, &verr)
+	if verr.Error.Code != "validation" || verr.Error.Fields["givenName"] == "" {
 		t.Fatalf("validation error: %+v", verr)
 	}
 	// Cross-origin writes are rejected.

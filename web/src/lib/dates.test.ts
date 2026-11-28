@@ -38,7 +38,7 @@ describe("checkVitals", () => {
   });
   it("warns gently about unusual values", () => {
     expect(checkVitals("1800", "1950", "", "", today).warnings[0]).toMatch(/120 years/);
-    expect(checkVitals("1800", "", "", "", today).warnings[0]).toMatch(/deceased/);
+    expect(checkVitals("1800", "", "", "", today).warnings[0]).toMatch(/Status to Deceased/);
     expect(checkVitals("1950", "2010", "", "", today).warnings).toEqual([]);
   });
 });

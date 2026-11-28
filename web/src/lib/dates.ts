@@ -101,7 +101,7 @@ export function checkVitals(birth: string, death: string, initialBirth = "", ini
     out.warnings.push("That’s a lifespan of more than 120 years — please double-check the dates.");
   }
   if (b.iso && !b.error && !death.trim() && Number(today.slice(0, 4)) - Number(b.iso.slice(0, 4)) > 120) {
-    out.warnings.push("Born more than 120 years ago with no death date — consider marking them deceased.");
+    out.warnings.push("Born more than 120 years ago with no death date — consider setting Status to Deceased.");
   }
   return out;
 }
