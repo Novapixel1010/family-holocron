@@ -96,7 +96,7 @@ func (in *PersonInput) Normalize() error {
 		"birthDate": in.BirthDate, "birthPlace": in.BirthPlace, "deathDate": in.DeathDate, "deathPlace": in.DeathPlace, "uid": in.UID} {
 		v.short(f, s)
 	}
-	v.check(slices.Contains([]string{SexMale, SexFemale, SexOther, SexUnknown}, in.Sex), "sex", "must be M, F, X or U")
+	v.check(ValidSex(in.Sex), "sex", SexError)
 	v.long("about", in.About)
 	return v.err()
 }

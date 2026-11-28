@@ -565,3 +565,30 @@ func TestAccessTokensAreOwnedAndCascade(t *testing.T) {
 		t.Fatalf("token should cascade with its user: %v", err)
 	}
 }
+
+func TestMigrationTurnsOtherSexIntoUnknown(t *testing.T) {
+	db, _ := newTestDB(t)
+	ctx := context.Background()
+	p, err := db.CreatePerson(ctx, store.SystemActor, store.PersonInput{GivenName: "Legacy", Sex: "M"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A row written before migration 0005 could hold X.
+	if _, err := db.db.ExecContext(ctx, `UPDATE person SET sex = 'X' WHERE id = ?`, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	sqlText, err := migrationFS.ReadFile("migration/0005_person_sex_mfu.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.db.ExecContext(ctx, string(sqlText)); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := db.GetPerson(ctx, p.ID)
+	if got.Sex != store.SexUnknown {
+		t.Fatalf("sex after migration: %q", got.Sex)
+	}
+	if _, err := db.CreatePerson(ctx, store.SystemActor, store.PersonInput{GivenName: "Other", Sex: "X"}); err == nil {
+		t.Fatal("the store must reject X")
+	}
+}

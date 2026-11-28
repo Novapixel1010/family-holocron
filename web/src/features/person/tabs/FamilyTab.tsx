@@ -8,12 +8,13 @@ import { DateField } from "@/components/ui/DateField";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Select, TextArea, TextInput } from "@/components/ui/Field";
+import { Segmented } from "@/components/ui/Segmented";
 import { ConfirmDialog, Modal } from "@/components/ui/Modal";
 import { PersonPicker } from "@/components/ui/PersonPicker";
 import { EmptyState, InlineError, QueryBoundary } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { checkDate, checkDateRange, checkVitals, formatDate, legacyDateHint } from "@/lib/dates";
-import { lifespan, personName, titleCase } from "@/lib/format";
+import { lifespan, personName, SEX_OPTIONS, STATUS_OPTIONS, titleCase, type VitalStatus } from "@/lib/format";
 import type { PersonTabProps } from "@/plugins/registry";
 
 type Kind = "parent" | "spouse" | "child";
@@ -87,10 +88,11 @@ function Group({ title, items, onAdd, addLabel, onEdit, empty, note }: {
 function AddRelativeModal({ person, kind, onClose }: { person: Person; kind: Kind; onClose: () => void }) {
   const [mode, setMode] = useState<"existing" | "new">("existing");
   const [other, setOther] = useState<Person | null>(null);
-  const [np, setNp] = useState({ givenName: "", surname: kind === "child" || kind === "parent" ? person.surname : "", sex: "U" as Person["sex"], birthDate: "" });
+  const [np, setNp] = useState({ givenName: "", surname: kind === "child" || kind === "parent" ? person.surname : "", sex: "U" as Person["sex"], status: "living" as VitalStatus, birthDate: "", deathDate: "" });
   const [subtype, setSubtype] = useState(kind === "spouse" ? "married" : "biological");
   const [startDate, setStartDate] = useState("");
   const [birthTouched, setBirthTouched] = useState(false);
+  const [deathTouched, setDeathTouched] = useState(false);
   const [sinceTouched, setSinceTouched] = useState(false);
   const since = checkDate(startDate);
   const [error, setError] = useState<unknown>(null);
@@ -100,13 +102,15 @@ function AddRelativeModal({ person, kind, onClose }: { person: Person; kind: Kin
   const toast = useToast();
   const label = kind === "parent" ? "parent" : kind === "spouse" ? "partner" : "child";
   const fields = error instanceof ApiError ? error.fields : {};
+  const newVitalsCheck = checkVitals(np.birthDate, np.status === "deceased" ? np.deathDate : "");
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setBusy(true);
-    if ((mode === "new" && checkVitals(np.birthDate, "").birthError) || (kind === "spouse" && since.error)) {
+    if ((mode === "new" && (newVitalsCheck.birthError || newVitalsCheck.deathError)) || (kind === "spouse" && since.error)) {
       setBirthTouched(true);
+      setDeathTouched(true);
       setSinceTouched(true);
       setBusy(false);
       return;
@@ -115,8 +119,8 @@ function AddRelativeModal({ person, kind, onClose }: { person: Person; kind: Kin
       let target = other;
       if (mode === "new") {
         target = await createPerson.mutateAsync({
-          givenName: np.givenName, surname: np.surname, nickname: "", sex: np.sex, birthDate: checkVitals(np.birthDate, "").birth ?? "", birthPlace: "",
-          deathDate: "", deathPlace: "", deceased: false, about: "", portraitMediaId: null,
+          givenName: np.givenName, surname: np.surname, nickname: "", sex: np.sex, birthDate: newVitalsCheck.birth ?? "", birthPlace: "",
+          deathDate: np.status === "deceased" ? newVitalsCheck.death ?? "" : "", deathPlace: "", deceased: np.status === "deceased", about: "", portraitMediaId: null,
         });
         // If linking fails below, a retry must not create the person twice.
         setOther(target);
@@ -157,10 +161,16 @@ function AddRelativeModal({ person, kind, onClose }: { person: Person; kind: Kin
           <div className="grid gap-3 sm:grid-cols-2">
             <TextInput label="Given names" value={np.givenName} onChange={(e) => setNp({ ...np, givenName: e.target.value })} error={fields.givenName} autoFocus />
             <TextInput label="Surname" value={np.surname} onChange={(e) => setNp({ ...np, surname: e.target.value })} />
-            <Select label="Sex" value={np.sex} onChange={(e) => setNp({ ...np, sex: e.target.value as Person["sex"] })}
-              options={[{ value: "U", label: "Unknown" }, { value: "F", label: "Female" }, { value: "M", label: "Male" }, { value: "X", label: "Other" }]} />
+            <Select label="Sex" value={np.sex} onChange={(e) => setNp({ ...np, sex: e.target.value as Person["sex"] })} error={fields.sex} options={SEX_OPTIONS} />
+            <div className="sm:col-span-2">
+              <Segmented label="Status" value={np.status} onChange={(v) => setNp({ ...np, status: v })} options={STATUS_OPTIONS} />
+            </div>
             <DateField label="Birth date" value={np.birthDate} onChange={(v) => setNp({ ...np, birthDate: v })} onBlur={() => setBirthTouched(true)}
-              error={(birthTouched && checkVitals(np.birthDate, "").birthError) || fields.birthDate} />
+              error={(birthTouched && newVitalsCheck.birthError) || fields.birthDate} />
+            {np.status === "deceased" && (
+              <DateField label="Death date (optional)" value={np.deathDate} onChange={(v) => setNp({ ...np, deathDate: v })} onBlur={() => setDeathTouched(true)}
+                error={(deathTouched && newVitalsCheck.deathError) || fields.deathDate} />
+            )}
           </div>
         )}
         <Select label="Relationship" value={subtype} onChange={(e) => setSubtype(e.target.value)}

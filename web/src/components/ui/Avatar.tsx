@@ -4,7 +4,6 @@ import { mediaFileUrl } from "@/api/client";
 const tones: Record<string, string> = {
   M: "bg-sky-100 text-sky-800 dark:bg-sky-900/60 dark:text-sky-200",
   F: "bg-rose-100 text-rose-800 dark:bg-rose-900/60 dark:text-rose-200",
-  X: "bg-violet-100 text-violet-800 dark:bg-violet-900/60 dark:text-violet-200",
   U: "bg-stone-200 text-stone-700 dark:bg-stone-700 dark:text-stone-200",
 };
 

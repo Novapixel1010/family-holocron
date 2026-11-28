@@ -1,12 +1,18 @@
 package store
 
-// Sex values follow GEDCOM (X = other / intersex, U = unknown).
+// Sex values follow GEDCOM: M (male), F (female) or U (unknown). These three are
+// the only values accepted; migration 0005 turned the former X ("other") into U.
 const (
 	SexMale    = "M"
 	SexFemale  = "F"
-	SexOther   = "X"
 	SexUnknown = "U"
 )
+
+// ValidSex reports whether s is one of the accepted sex values.
+func ValidSex(s string) bool { return s == SexMale || s == SexFemale || s == SexUnknown }
+
+// SexError is the field message for an unaccepted sex value.
+const SexError = "must be M (male), F (female) or U (unknown)"
 
 // Person is an individual in the family tree.
 type Person struct {

@@ -100,8 +100,8 @@ func ParseGEDCOM(r io.Reader, source string) (*store.ImportBatch, error) {
 		if nameNode := rec.Child("NAME"); nameNode != nil {
 			in.Nickname = nameNode.Val("NICK")
 		}
-		if in.Sex != "M" && in.Sex != "F" && in.Sex != "X" {
-			in.Sex = "U"
+		if !store.ValidSex(in.Sex) { // GEDCOM X (and anything else) becomes unknown
+			in.Sex = store.SexUnknown
 		}
 		if birt := rec.Child("BIRT"); birt != nil {
 			in.BirthDate, in.BirthPlace = gendate.FromGEDCOM(birt.Val("DATE")), birt.Val("PLAC")

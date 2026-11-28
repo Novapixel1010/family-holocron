@@ -13,7 +13,7 @@ import { InlineError, QueryBoundary } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { usePluginSlots } from "@/plugins/usePluginSlots";
 import { formatVitalDate } from "@/lib/dates";
-import { lifespan, personName, SEX_LABEL } from "@/lib/format";
+import { lifespan, personName, SEX_LABEL, vitalStatus } from "@/lib/format";
 
 export function PersonPage() {
   const params = useParams();
@@ -56,8 +56,8 @@ function Profile({ person: p, tab }: { person: NonNullable<ReturnType<typeof use
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-stone-600 dark:text-stone-400">
             {lifespan(p) && <span className="tabular-nums">{lifespan(p)}</span>}
-            <Badge>{SEX_LABEL[p.sex]}</Badge>
-            {p.deceased || p.deathDate ? <Badge>Deceased</Badge> : <Badge tone="brand">Living</Badge>}
+            <Badge>{p.sex === "U" ? "Sex unknown" : SEX_LABEL[p.sex] ?? "Sex unknown"}</Badge>
+            {vitalStatus(p) === "deceased" ? <Badge>Deceased</Badge> : <Badge tone="brand">Living</Badge>}
           </div>
           {vitals.length > 0 && <p className="mt-2 text-sm text-stone-700 dark:text-stone-300">{vitals.join(" · ")}</p>}
           <div className="mt-2"><Attribution value={p} /></div>

@@ -45,7 +45,8 @@ export interface CreatedAccessToken extends AccessToken {
   token: string;
 }
 
-export type Sex = "M" | "F" | "X" | "U";
+/** M = male, F = female, U = unknown (the only values the server accepts). */
+export type Sex = "M" | "F" | "U";
 
 export interface PersonInput {
   givenName: string;
