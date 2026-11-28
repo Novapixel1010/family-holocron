@@ -210,6 +210,20 @@ func firstNonEmpty(v ...string) string {
 	return ""
 }
 
+// @Summary		Import GEDCOM
+// @Description	Imports people, families, events and notes from a GEDCOM file in one transaction. Requires the editor or admin role.
+// @Tags			Import & export
+// @Accept		multipart/form-data
+// @Produce		json
+// @Param			file	formData	file	true	"A .ged file"
+// @Success		200	{object}	store.ImportResult
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		413	{object}	apiutil.ErrorResponse	"File too large"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Missing or unreadable GEDCOM file"
+// @Security		BearerAuth
+// @Router			/v1/gedcom/import [post]
 func (m *Module) importGEDCOM(w http.ResponseWriter, r *http.Request) error {
 	r.Body = http.MaxBytesReader(w, r.Body, m.MaxUploadBytes)
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
@@ -489,6 +503,15 @@ func assignRoles(ids []int64, byID map[int64]*store.Person) []string {
 	return roles
 }
 
+// @Summary		Export GEDCOM
+// @Description	Every person, family and event as a GEDCOM 5.5.1 file. Requires any signed-in user (viewer or above).
+// @Tags			Import & export
+// @Produce		octet-stream
+// @Success		200	{file}	file
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Security		BearerAuth
+// @Router			/v1/gedcom/export [get]
 func (m *Module) exportGEDCOM(w http.ResponseWriter, r *http.Request) error {
 	var buf bytes.Buffer
 	if err := WriteGEDCOM(r.Context(), m.Store, &buf); err != nil {
@@ -500,6 +523,15 @@ func (m *Module) exportGEDCOM(w http.ResponseWriter, r *http.Request) error {
 	return err
 }
 
+// @Summary		Export JSON
+// @Description	Every genealogical record as portable JSON (the same export included in backups). Requires any signed-in user (viewer or above).
+// @Tags			Import & export
+// @Produce		json
+// @Success		200	{object}	backup.Export
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Security		BearerAuth
+// @Router			/v1/export/json [get]
 func (m *Module) exportJSON(w http.ResponseWriter, r *http.Request) error {
 	ex, err := backup.BuildExport(r.Context(), m.Store)
 	if err != nil {

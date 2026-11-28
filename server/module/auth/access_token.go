@@ -110,6 +110,15 @@ func (m *Module) authenticateAccessToken(ctx context.Context, token string) (con
 	return apiutil.WithAccessToken(ctx, at.ID), nil
 }
 
+// @Summary		List your access tokens
+// @Description	The caller's personal access tokens, newest first. Never includes the token itself or its hash. Requires any signed-in user (viewer or above).
+// @Tags			Access tokens
+// @Produce		json
+// @Success		200	{array}	store.AccessToken
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Security		BearerAuth
+// @Router			/v1/user/access-tokens [get]
 func (m *Module) listAccessTokens(w http.ResponseWriter, r *http.Request) error {
 	list, err := m.Store.ListAccessTokens(r.Context(), apiutil.UserFrom(r.Context()).ID)
 	if err != nil {
@@ -118,22 +127,39 @@ func (m *Module) listAccessTokens(w http.ResponseWriter, r *http.Request) error 
 	return apiutil.OK(w, list)
 }
 
-// createdAccessToken is the creation response: the only time the plaintext is returned.
-type createdAccessToken struct {
+// CreatedAccessToken is the creation response: the only time the plaintext is returned.
+type CreatedAccessToken struct {
 	*store.AccessToken
-	Token string `json:"token"`
+	Token string `json:"token" example:"fh_pat_0123456789abcdefghijklmnopqrstuv"`
 }
 
+// CreateAccessTokenRequest is the body of POST /user/access-tokens.
+type CreateAccessTokenRequest struct {
+	Description string `json:"description" example:"GEDCOM Sync"`
+	// ExpiresInDays is 1–3650, or null for a token that never expires.
+	ExpiresInDays *int `json:"expiresInDays" example:"30" extensions:"x-nullable"`
+}
+
+// @Summary		Create an access token
+// @Description	Creates a personal access token (fh_pat_…) that acts as the caller. The plaintext token is returned only in this response. Must be called from a signed-in browser session: a token cannot create tokens. Requires any signed-in user (viewer or above).
+// @Tags			Access tokens
+// @Accept		json
+// @Produce		json
+// @Param			body	body	auth.CreateAccessTokenRequest	true	"Description and expiry (null = never expires)"
+// @Success		201	{object}	auth.CreatedAccessToken
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Validation failed; see error.fields"
+// @Security		BearerAuth
+// @Router			/v1/user/access-tokens [post]
 func (m *Module) createAccessToken(w http.ResponseWriter, r *http.Request) error {
 	// A token can't mint tokens: otherwise a leaked short-lived token could create a
 	// never-expiring one. Creating a token needs a signed-in browser session.
 	if apiutil.AccessTokenFrom(r.Context()) != 0 {
 		return apiutil.Errorf(http.StatusForbidden, "session_required", "Access tokens can only be created from a signed-in browser session.")
 	}
-	var in struct {
-		Description   string `json:"description"`
-		ExpiresInDays *int   `json:"expiresInDays"` // null: never expires
-	}
+	var in CreateAccessTokenRequest
 	if err := apiutil.Decode(r, &in); err != nil {
 		return err
 	}
@@ -155,9 +181,21 @@ func (m *Module) createAccessToken(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	return apiutil.Created(w, createdAccessToken{AccessToken: created, Token: token})
+	return apiutil.Created(w, CreatedAccessToken{AccessToken: created, Token: token})
 }
 
+// @Summary		Revoke an access token
+// @Description	Deletes one of the caller's tokens; it stops working immediately. Requires any signed-in user (viewer or above).
+// @Tags			Access tokens
+// @Produce		json
+// @Param			id	path	int	true	"Access token ID"
+// @Success		204	"No Content"
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Access token not found"
+// @Security		BearerAuth
+// @Router			/v1/user/access-tokens/{id} [delete]
 func (m *Module) deleteAccessToken(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {

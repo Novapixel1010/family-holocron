@@ -19,6 +19,8 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/server/frontend/dist ./server/frontend/dist
+# Regenerate the OpenAPI spec from the handler annotations (swag is a Go tool in go.mod).
+RUN go generate ./server
 ARG VERSION=dev
 RUN go build -ldflags "-s -w -X github.com/novapixel1010/family-holocron/internal/version.Version=${VERSION}" \
       -o /out/holocron ./bin/holocron

@@ -43,6 +43,15 @@ func mapErr(err error) error {
 	return err
 }
 
+// @Summary		List stored backups
+// @Description	Requires the admin role.
+// @Tags			Backups
+// @Produce		json
+// @Success		200	{array}	backup.Info
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Security		BearerAuth
+// @Router			/v1/backups [get]
 func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
 	items, err := m.Service.List()
 	if err != nil {
@@ -51,6 +60,15 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, items)
 }
 
+// @Summary		Create a backup
+// @Description	Writes a backup archive (database snapshot, JSON export and media) to the backup directory. Requires the admin role.
+// @Tags			Backups
+// @Produce		json
+// @Success		201	{object}	backup.Info
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Security		BearerAuth
+// @Router			/v1/backups [post]
 func (m *Module) create(w http.ResponseWriter, r *http.Request) error {
 	info, err := m.Service.CreateStored(r.Context(), apiutil.ActorFrom(r.Context()), KindManual, "holocron-backup-")
 	if err != nil {
@@ -60,6 +78,16 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) error {
 }
 
 // downloadFresh creates a stored backup and streams it.
+//
+// @Summary		Create and download a backup
+// @Description	Creates a stored backup and streams it as .tar.gz. Requires the admin role.
+// @Tags			Backups
+// @Produce		application/gzip
+// @Success		200	{file}	file
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Security		BearerAuth
+// @Router			/v1/backups/download [get]
 func (m *Module) downloadFresh(w http.ResponseWriter, r *http.Request) error {
 	info, err := m.Service.CreateStored(r.Context(), apiutil.ActorFrom(r.Context()), KindManual, "holocron-backup-")
 	if err != nil {
@@ -89,10 +117,32 @@ func (m *Module) serve(w http.ResponseWriter, r *http.Request, name string) erro
 	return nil
 }
 
+// @Summary		Download a stored backup
+// @Description	Requires the admin role.
+// @Tags			Backups
+// @Produce		application/gzip
+// @Param			name	path	string	true	"Backup file name"
+// @Success		200	{file}	file
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Backup not found"
+// @Security		BearerAuth
+// @Router			/v1/backups/{name}/download [get]
 func (m *Module) download(w http.ResponseWriter, r *http.Request) error {
 	return m.serve(w, r, r.PathValue("name"))
 }
 
+// @Summary		Delete a stored backup
+// @Description	Requires the admin role.
+// @Tags			Backups
+// @Produce		json
+// @Param			name	path	string	true	"Backup file name"
+// @Success		204	"No Content"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Backup not found"
+// @Security		BearerAuth
+// @Router			/v1/backups/{name} [delete]
 func (m *Module) delete(w http.ResponseWriter, r *http.Request) error {
 	if err := m.Service.Delete(r.Context(), apiutil.ActorFrom(r.Context()), r.PathValue("name")); err != nil {
 		return mapErr(err)
@@ -100,6 +150,20 @@ func (m *Module) delete(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.NoContent(w)
 }
 
+// @Summary		Upload a backup
+// @Description	Stores and validates an uploaded backup archive (multipart field file, or the raw .tar.gz as the body). Nothing is restored yet. Requires the admin role.
+// @Tags			Backups
+// @Accept		multipart/form-data
+// @Produce		json
+// @Param			file	formData	file	true	"A holocron-backup-….tar.gz archive"
+// @Success		201	{object}	backup.Info
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		413	{object}	apiutil.ErrorResponse	"Archive too large"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Not a valid backup"
+// @Security		BearerAuth
+// @Router			/v1/backups/upload [post]
 func (m *Module) upload(w http.ResponseWriter, r *http.Request) error {
 	r.Body = http.MaxBytesReader(w, r.Body, m.MaxUploadBytes)
 	var body = r.Body
@@ -126,10 +190,23 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.Created(w, info)
 }
 
+// @Summary		Restore a backup
+// @Description	Replaces ALL data with the backup's after taking a safety snapshot. Requires confirm = RESTORE. Requires the admin role.
+// @Tags			Backups
+// @Accept		json
+// @Produce		json
+// @Param			name	path	string	true	"Backup file name"
+// @Param			body	body	backup.RestoreRequest	true	"Confirmation"
+// @Success		200	{object}	backup.RestoreResponse
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Backup not found"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Not confirmed, or the backup is invalid"
+// @Security		BearerAuth
+// @Router			/v1/backups/{name}/restore [post]
 func (m *Module) restore(w http.ResponseWriter, r *http.Request) error {
-	var in struct {
-		Confirm string `json:"confirm"`
-	}
+	var in RestoreRequest
 	if err := apiutil.Decode(r, &in); err != nil {
 		return err
 	}
@@ -143,5 +220,17 @@ func (m *Module) restore(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return mapErr(err)
 	}
-	return apiutil.OK(w, map[string]any{"result": res, "durationMs": time.Since(start).Milliseconds()})
+	return apiutil.OK(w, RestoreResponse{Result: res, DurationMs: time.Since(start).Milliseconds()})
+}
+
+// RestoreRequest is the body of POST /backups/{name}/restore.
+type RestoreRequest struct {
+	// Confirm must be exactly "RESTORE".
+	Confirm string `json:"confirm" example:"RESTORE"`
+}
+
+// RestoreResponse reports a completed restore.
+type RestoreResponse struct {
+	Result     *RestoreResult `json:"result"`
+	DurationMs int64          `json:"durationMs"`
 }

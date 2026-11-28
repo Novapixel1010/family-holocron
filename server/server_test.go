@@ -28,12 +28,19 @@ import (
 )
 
 type env struct {
-	t    *testing.T
-	ts   *httptest.Server
-	prof *profile.Profile
+	t      *testing.T
+	ts     *httptest.Server
+	prof   *profile.Profile
+	routes []string
 }
 
 func newEnv(t *testing.T) *env {
+	t.Helper()
+	return newEnvWith(t, stats.New())
+}
+
+// newEnvWith starts a server with the given plugins compiled in.
+func newEnvWith(t *testing.T, plugins ...plugin.Plugin) *env {
 	t.Helper()
 	dir := t.TempDir()
 	p, err := profile.Load([]string{"--data", filepath.Join(dir, "data"), "--media", filepath.Join(dir, "media")})
@@ -50,7 +57,9 @@ func newEnv(t *testing.T) *env {
 	}
 	t.Cleanup(func() { db.Close() })
 	reg := plugin.NewRegistry()
-	reg.Register(stats.New())
+	for _, pl := range plugins {
+		reg.Register(pl)
+	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	srv, err := server.New(ctx, server.Options{Profile: p, Store: store.New(db), Plugins: reg, Logger: logger,
 		SchemaVersion: sqlite.LatestSchemaVersion, Prepare: sqlite.PrepareRestoreSource})
@@ -60,7 +69,7 @@ func newEnv(t *testing.T) *env {
 	srv.Auth.BcryptCost = bcrypt.MinCost
 	ts := httptest.NewServer(srv.Handler)
 	t.Cleanup(ts.Close)
-	return &env{t: t, ts: ts, prof: p}
+	return &env{t: t, ts: ts, prof: p, routes: srv.Routes}
 }
 
 type client struct {

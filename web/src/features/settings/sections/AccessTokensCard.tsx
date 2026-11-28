@@ -26,7 +26,8 @@ export function AccessTokensCard() {
   return (
     <Card>
       <h2 className="mb-1 font-semibold">Access Tokens</h2>
-      <p className="mb-4 text-sm text-stone-500">A list of all access tokens for your account.</p>
+      <p className="mb-3 text-sm text-stone-500">A list of all access tokens for your account.</p>
+      <ApiInfoStrip />
       <div className="relative overflow-x-auto rounded-lg ring-1 ring-stone-200 dark:ring-stone-800">
         <table className="w-full min-w-[34rem] text-sm">
           <thead className="bg-stone-50 text-left text-xs uppercase tracking-wide text-stone-500 dark:bg-stone-800/50">
@@ -56,6 +57,40 @@ export function AccessTokensCard() {
       {creating && <CreateTokenModal onClose={() => setCreating(false)} />}
       {revoking && <RevokeTokenDialog token={revoking} onClose={() => setRevoking(null)} />}
     </Card>
+  );
+}
+
+/** API base URL (with Copy) and a link to the interactive API docs. */
+function ApiInfoStrip() {
+  const toast = useToast();
+  const ref = useRef<HTMLInputElement>(null);
+  const [copied, setCopied] = useState(false);
+  const baseUrl = `${window.location.origin}/api`;
+  const copy = async () => {
+    if (await copyText(baseUrl, ref.current)) {
+      setCopied(true);
+      toast("API base URL copied");
+      window.setTimeout(() => setCopied(false), 2000);
+    } else {
+      ref.current?.select();
+      toast("Couldn’t copy automatically — the URL is selected, press Ctrl+C / ⌘C", "error");
+    }
+  };
+  return (
+    <div className="mb-4 flex flex-col gap-2 rounded-lg bg-stone-50 px-3 py-2 text-sm ring-1 ring-stone-200 dark:bg-stone-800/40 dark:ring-stone-800 sm:flex-row sm:items-center sm:gap-4">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-2">
+        <label htmlFor="api-base-url" className="shrink-0 text-xs font-medium uppercase tracking-wide text-stone-500">API Base URL</label>
+        <input id="api-base-url" ref={ref} readOnly value={baseUrl} onFocus={(e) => e.currentTarget.select()}
+          className="w-full min-w-0 flex-1 truncate rounded bg-transparent font-mono text-xs text-stone-900 outline-none focus:ring-1 focus:ring-brand-500 dark:text-stone-100" />
+      </div>
+      <div className="flex shrink-0 items-center gap-3">
+        <Button size="sm" variant="secondary" onClick={copy} aria-label="Copy API base URL">{copied ? "Copied" : "Copy"}</Button>
+        <a href="/api/docs/" target="_blank" rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline dark:text-brand-300">
+          API Docs<span aria-hidden="true">↗</span><span className="sr-only"> (opens in a new tab)</span>
+        </a>
+      </div>
+    </div>
   );
 }
 

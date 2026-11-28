@@ -191,6 +191,18 @@ func commentNotFound(err error) error {
 	return err
 }
 
+// @Summary		List task comments
+// @Description	Requires the Research Tasks plugin to be on (404 otherwise). Requires any signed-in user (viewer or above).
+// @Tags			Research tasks
+// @Produce		json
+// @Param			id	path	int	true	"Task ID"
+// @Success		200	{array}	task.Comment
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Not found, or the plugin is turned off"
+// @Security		BearerAuth
+// @Router			/v1/plugins/task/tasks/{id}/comments [get]
 func (p *Plugin) listComments(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
@@ -203,16 +215,32 @@ func (p *Plugin) listComments(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, cs)
 }
 
-type commentBody struct {
+// CommentBody is the body of a new or edited comment (Markdown).
+type CommentBody struct {
 	BodyMD string `json:"bodyMd"`
 }
 
+// @Summary		Comment on a task
+// @Description	Requires the Research Tasks plugin to be on (404 otherwise). Requires the editor or admin role.
+// @Tags			Research tasks
+// @Accept		json
+// @Produce		json
+// @Param			id	path	int	true	"Task ID"
+// @Param			body	body	task.CommentBody	true	"The comment (Markdown)"
+// @Success		201	{object}	task.Comment
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Not found, or the plugin is turned off"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Validation failed; see error.fields"
+// @Security		BearerAuth
+// @Router			/v1/plugins/task/tasks/{id}/comments [post]
 func (p *Plugin) addComment(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
 		return err
 	}
-	var in commentBody
+	var in CommentBody
 	if err := apiutil.Decode(r, &in); err != nil {
 		return err
 	}
@@ -223,6 +251,22 @@ func (p *Plugin) addComment(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.Created(w, c)
 }
 
+// @Summary		Edit your comment
+// @Description	Requires the Research Tasks plugin to be on (404 otherwise). Only the author can edit. Requires the editor or admin role.
+// @Tags			Research tasks
+// @Accept		json
+// @Produce		json
+// @Param			id	path	int	true	"Task ID"
+// @Param			commentId	path	int	true	"Comment ID"
+// @Param			body	body	task.CommentBody	true	"The comment (Markdown)"
+// @Success		200	{object}	task.Comment
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Not found, or the plugin is turned off"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Validation failed; see error.fields"
+// @Security		BearerAuth
+// @Router			/v1/plugins/task/tasks/{id}/comments/{commentId} [patch]
 func (p *Plugin) editComment(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
@@ -232,7 +276,7 @@ func (p *Plugin) editComment(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	var in commentBody
+	var in CommentBody
 	if err := apiutil.Decode(r, &in); err != nil {
 		return err
 	}
@@ -244,6 +288,19 @@ func (p *Plugin) editComment(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.OK(w, c)
 }
 
+// @Summary		Delete a comment
+// @Description	Requires the Research Tasks plugin to be on (404 otherwise). Authors and admins can delete. Requires the editor or admin role.
+// @Tags			Research tasks
+// @Produce		json
+// @Param			id	path	int	true	"Task ID"
+// @Param			commentId	path	int	true	"Comment ID"
+// @Success		204	"No Content"
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Not found, or the plugin is turned off"
+// @Security		BearerAuth
+// @Router			/v1/plugins/task/tasks/{id}/comments/{commentId} [delete]
 func (p *Plugin) deleteComment(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
@@ -260,14 +317,28 @@ func (p *Plugin) deleteComment(w http.ResponseWriter, r *http.Request) error {
 	return apiutil.NoContent(w)
 }
 
+// @Summary		Set a claimed task's status
+// @Description	Requires the Research Tasks plugin to be on (404 otherwise). Only the claimer can switch between in_progress, blocked and done. Requires the editor or admin role.
+// @Tags			Research tasks
+// @Accept		json
+// @Produce		json
+// @Param			id	path	int	true	"Task ID"
+// @Param			body	body	task.StatusRequest	true	"New status"
+// @Success		200	{object}	task.Task
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Not found, or the plugin is turned off"
+// @Failure		409	{object}	apiutil.ErrorResponse	"Not claimed by you"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Validation failed; see error.fields"
+// @Security		BearerAuth
+// @Router			/v1/plugins/task/tasks/{id}/status [patch]
 func (p *Plugin) setStatus(w http.ResponseWriter, r *http.Request) error {
 	id, err := apiutil.PathID(r, "id")
 	if err != nil {
 		return err
 	}
-	var in struct {
-		Status string `json:"status"`
-	}
+	var in StatusRequest
 	if err := apiutil.Decode(r, &in); err != nil {
 		return err
 	}
@@ -276,4 +347,9 @@ func (p *Plugin) setStatus(w http.ResponseWriter, r *http.Request) error {
 		return notFound(err)
 	}
 	return apiutil.OK(w, t)
+}
+
+// StatusRequest is the body of PATCH /tasks/{id}/status.
+type StatusRequest struct {
+	Status string `json:"status" enums:"in_progress,blocked,done"`
 }
