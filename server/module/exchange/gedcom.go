@@ -386,9 +386,11 @@ func WriteGEDCOM(ctx context.Context, s *store.Store, out io.Writer) error {
 	}
 	for _, p := range people {
 		g.Line(0, fmt.Sprintf("@I%d@", p.ID), "INDI", "")
-		g.Line(1, "", "NAME", strings.TrimSpace(p.GivenName+" /"+p.Surname+"/"))
-		if p.GivenName != "" {
-			g.Line(2, "", "GIVN", p.GivenName)
+		// GEDCOM keeps middle names with the given names (GIVN lists all of them).
+		givn := strings.Join(strings.Fields(p.GivenName+" "+p.MiddleName), " ")
+		g.Line(1, "", "NAME", strings.TrimSpace(givn+" /"+p.Surname+"/"))
+		if givn != "" {
+			g.Line(2, "", "GIVN", givn)
 		}
 		if p.Surname != "" {
 			g.Line(2, "", "SURN", p.Surname)

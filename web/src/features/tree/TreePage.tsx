@@ -21,6 +21,8 @@ import { buildFlow, mergeGraph, visibleGraph, type FlowResult, type PersonNodeDa
 import { PersonNode } from "./PersonNode";
 import { TreeActionsContext, useTreeActions, type TreeActions } from "./TreeContext";
 import { UnionNode } from "./UnionNode";
+import { AddRelativeModal } from "@/features/person/AddRelativeModal";
+import { personName } from "@/lib/format";
 
 // Defined once at module level so React Flow never remounts nodes on pan/zoom.
 const nodeTypes: NodeTypes = { person: PersonNode, union: UnionNode };
@@ -63,16 +65,22 @@ function TreeView({ rootId }: { rootId: number }) {
   const tree = useTree(rootId, direction, generations);
   const rootPerson = usePerson(rootId);
   const toast = useToast();
+  const { canEdit } = useAuth();
 
   // The graph is the server response plus any "load more" sub-graphs merged into it.
-  // Merges and collapse state are tied to the response they were made against, so a new
-  // response (new root, direction or depth) starts clean without an intermediate frame.
+  // Merges and collapse state belong to the view (root, direction, depth) they were made
+  // in: a new view starts clean without an intermediate frame, while a refetch of the
+  // same view (e.g. after adding a relative) keeps them, so the layout stays stable.
   const base = useMemo<TreeGraph | null>(() => (tree.data ? { people: tree.data.people, links: tree.data.links } : null), [tree.data]);
-  const [merged, setMerged] = useState<{ source: TreeGraph; graph: TreeGraph } | null>(null);
-  const [collapsedState, setCollapsedState] = useState<{ source: TreeGraph | null; ids: Set<number> }>({ source: null, ids: new Set() });
-  const graph = base && merged?.source === base ? merged.graph : base;
-  const collapsed = useMemo(() => (collapsedState.source === base ? collapsedState.ids : new Set<number>()), [collapsedState, base]);
-  const setCollapsed = useCallback((fn: (c: Set<number>) => Set<number>) => setCollapsedState((st) => ({ source: base, ids: fn(st.source === base ? st.ids : new Set()) })), [base]);
+  const viewKey = tree.data ? `${tree.data.root.person.id}-${tree.data.direction}-${tree.data.generations}` : "";
+  const [merges, setMerges] = useState<{ key: string; list: { at: number; graph: TreeGraph }[] }>({ key: "", list: [] });
+  const graph = useMemo(
+    () => (base && merges.key === viewKey ? merges.list.reduce((g, m) => mergeGraph(g, m.graph, m.at), base) : base),
+    [base, merges, viewKey],
+  );
+  const [collapsedState, setCollapsedState] = useState<{ key: string; ids: Set<number> }>({ key: "", ids: new Set() });
+  const collapsed = useMemo(() => (collapsedState.key === viewKey ? collapsedState.ids : new Set<number>()), [collapsedState, viewKey]);
+  const setCollapsed = useCallback((fn: (c: Set<number>) => Set<number>) => setCollapsedState((st) => ({ key: viewKey, ids: fn(st.key === viewKey ? st.ids : new Set()) })), [viewKey]);
   const [loadingId, setLoadingId] = useState<number | null>(null);
   const [selected, setSelected] = useState<GraphPerson | null>(null);
   useEffect(() => setSelected(null), [rootId, direction, generations]);
@@ -83,7 +91,7 @@ function TreeView({ rootId }: { rootId: number }) {
     () => (graph && tree.data ? buildFlow(visibleGraph(graph, shownRoot, tree.data.direction, collapsed), shownRoot, tree.data.direction) : null),
     [graph, collapsed, shownRoot, tree.data],
   );
-  const fitKey = tree.data ? `${shownRoot}-${tree.data.direction}-${tree.data.generations}` : "";
+  const fitKey = viewKey;
 
   const setParam = (k: string, v: string) => setParams((p) => { const n = new URLSearchParams(p); n.set(k, v); return n; }, { replace: true });
 
@@ -96,8 +104,8 @@ function TreeView({ rootId }: { rootId: number }) {
       setLoadingId(p.id);
       try {
         const more = await fetchTree(p.id, direction, 3);
-        if (base) {
-          setMerged((m) => ({ source: base, graph: mergeGraph(m?.source === base ? m.graph : base, { people: more.people, links: more.links }, p.id) }));
+        if (viewKey) {
+          setMerges((m) => ({ key: viewKey, list: [...(m.key === viewKey ? m.list : []), { at: p.id, graph: { people: more.people, links: more.links } }] }));
         }
       } catch (e) {
         toast(`Couldn't load more generations: ${errorMessage(e)}`, "error");
@@ -107,13 +115,25 @@ function TreeView({ rootId }: { rootId: number }) {
       return;
     }
     setCollapsed((c) => new Set(c).add(p.id));
-  }, [base, collapsed, direction, setCollapsed, toast]);
+  }, [viewKey, collapsed, direction, setCollapsed, toast]);
+
+  // "+" on a card: add a partner or child, then tell the user if the view can't show them.
+  const [quickAdd, setQuickAdd] = useState<{ person: GraphPerson; kind: "spouse" | "child" } | null>(null);
+  const [reveal, setReveal] = useState<{ id: number; name: string; after: number } | null>(null);
+  useEffect(() => {
+    if (!reveal || tree.isFetching || tree.dataUpdatedAt <= reveal.after || !graph) return;
+    if (!graph.people.some((p) => p.id === reveal.id)) {
+      toast(`${reveal.name} isn’t shown in this view of the tree.${direction === "ancestors" ? " Switch to Descendants to see children." : ""}`, "info");
+    }
+    setReveal(null);
+  }, [reveal, tree.isFetching, tree.dataUpdatedAt, graph, direction, toast]);
 
   const actions = useMemo<TreeActions>(() => ({
     direction, selectedId: selected?.id ?? null, loadingId, collapsed,
     onSelect: setSelected, onToggle,
     onFocus: (p) => navigate(`/tree/${p.id}?${params.toString()}`),
-  }), [direction, selected, loadingId, collapsed, onToggle, navigate, params]);
+    onQuickAdd: canEdit ? (p, kind) => setQuickAdd({ person: p, kind }) : undefined,
+  }), [direction, selected, loadingId, collapsed, onToggle, navigate, params, canEdit]);
 
   return (
     <div className="flex h-full flex-col">
@@ -170,6 +190,10 @@ function TreeView({ rootId }: { rootId: number }) {
               </ReactFlowProvider>
             </TreeActionsContext.Provider>
             {selected && <SidePanel person={selected} onClose={() => setSelected(null)} onFocus={() => navigate(`/tree/${selected.id}?${params.toString()}`)} />}
+            {quickAdd && (
+              <AddRelativeModal person={quickAdd.person} kind={quickAdd.kind} initialMode="new" onClose={() => setQuickAdd(null)}
+                onLinked={(r) => setReveal({ id: r.id, name: personName(r), after: tree.dataUpdatedAt })} />
+            )}
           </>
         ) : null}
       </div>

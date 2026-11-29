@@ -10,6 +10,8 @@ export interface TreeActions {
   onSelect: (p: GraphPerson) => void;
   onToggle: (p: GraphPerson) => void;
   onFocus: (p: GraphPerson) => void;
+  /** Set when the user may edit: opens the add-partner / add-child flow for a card. */
+  onQuickAdd?: (p: GraphPerson, kind: "spouse" | "child") => void;
 }
 
 export const TreeActionsContext = createContext<TreeActions | null>(null);

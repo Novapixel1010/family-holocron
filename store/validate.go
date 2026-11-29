@@ -76,6 +76,7 @@ func (v *validator) err() error {
 // Normalize trims and validates a person input.
 func (in *PersonInput) Normalize() error {
 	in.GivenName = strings.TrimSpace(in.GivenName)
+	in.MiddleName = strings.TrimSpace(in.MiddleName)
 	in.Surname = strings.TrimSpace(in.Surname)
 	in.Nickname = strings.TrimSpace(in.Nickname)
 	in.BirthDate = strings.TrimSpace(in.BirthDate)
@@ -92,7 +93,7 @@ func (in *PersonInput) Normalize() error {
 	}
 	v := &validator{}
 	v.check(in.GivenName != "" || in.Surname != "", "givenName", "a given name or surname is required")
-	for f, s := range map[string]string{"givenName": in.GivenName, "surname": in.Surname, "nickname": in.Nickname,
+	for f, s := range map[string]string{"givenName": in.GivenName, "middleName": in.MiddleName, "surname": in.Surname, "nickname": in.Nickname,
 		"birthDate": in.BirthDate, "birthPlace": in.BirthPlace, "deathDate": in.DeathDate, "deathPlace": in.DeathPlace, "uid": in.UID} {
 		v.short(f, s)
 	}

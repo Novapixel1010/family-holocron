@@ -65,7 +65,7 @@ export function PeoplePage() {
                   <Avatar name={personName(p)} sex={p.sex} mediaId={p.portraitMediaId} />
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium">
-                      {p.surname ? <><span>{p.givenName}</span> <span className="uppercase tracking-wide">{p.surname}</span></> : personName(p)}
+                      {p.surname ? <><span>{[p.givenName, p.middleName].filter(Boolean).join(" ")}</span> <span className="uppercase tracking-wide">{p.surname}</span></> : personName(p)}
                       {p.nickname && <span className="ml-1 text-stone-500">“{p.nickname}”</span>}
                     </div>
                     <div className="truncate text-sm text-stone-500">

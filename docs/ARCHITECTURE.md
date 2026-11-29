@@ -79,7 +79,7 @@ Every mutation writes an `audit_log` row **in the same transaction**.
 | `user` | `username` (unique, nocase), `display_name`, `email`, `password_hash` (bcrypt; empty = no local password, reserved for identity-provider accounts), `must_change_password` (temporary password; a CHECK allows it only with a local password), `role` (`admin`/`editor`/`viewer`), `status` |
 | `session` | `token_hash` (sha256 of cookie token), `user_id`, `expires_at`, `last_seen_at` |
 | `user_access_tokens` | personal access tokens: `user_id` (cascade), `description`, `token_hash` (unique sha256 hex; the plaintext is never stored), `expires_at` (NULL = never), `last_used_at`, `created_at` (migration `0004`) |
-| `person` | `uid` (stable external id), `given_name`, `surname`, `nickname`, `sex` (`M`/`F`/`U` only — the API answers anything else with `400 invalid_sex`; migration `0005` turned the former `X` into `U`), `birth_date`/`birth_sort`/`birth_place`, `death_date`/`death_sort`/`death_place`, `deceased` (the form's Living/Deceased **Status**: Living saves `deceased=false` with no death date or place; Deceased keeps the death date optional), **`about`** (Markdown biography), `portrait_media_id`, attribution |
+| `person` | `uid` (stable external id), `given_name`, `middle_name` (optional, migration `0006`; shown in full on profiles and as initials on tree cards), `surname`, `nickname`, `sex` (`M`/`F`/`U` only — the API answers anything else with `400 invalid_sex`; migration `0005` turned the former `X` into `U`), `birth_date`/`birth_sort`/`birth_place`, `death_date`/`death_sort`/`death_place`, `deceased` (the form's Living/Deceased **Status**: Living saves `deceased=false` with no death date or place; Deceased keeps the death date optional), **`about`** (Markdown biography), `portrait_media_id`, attribution |
 | `relationship` | `type` (`parent`/`spouse`), `person1_id`, `person2_id` (parent→child; spouses normalised low→high), `subtype` (biological/adopted/step/foster · married/partner/divorced/separated), `start_date`, `end_date`, `notes`, attribution; unique `(type, person1_id, person2_id)` |
 | `event` | `type` (marriage, residence, baptism, …, `custom`, `family`, `historical`), `title`, `date`/`sort_date`, `place`, `description` (Markdown), `relationship_id`, attribution |
 | `event_participant` | `(event_id, person_id, role)` — many people per event |
@@ -227,6 +227,16 @@ Tree view pipeline (`web/src/features/tree/graph.ts`, unit-tested):
 5. React Flow renders `PersonNode` / `UnionNode` (module-level `nodeTypes`) and fits
    the view whenever the root, direction or depth changes. The route is lazy-loaded,
    so React Flow and Dagre are only downloaded for the tree page.
+
+Editors get a `+` button on each card (next to ⌖) with **Add Partner** / **Add Child**
+(`QuickAddMenu.tsx`, portaled so neighbouring cards can't cover it; it stops event
+propagation so the card isn't selected, and closes on outside click, `Escape` or when
+the canvas moves). Both open the shared `AddRelativeModal` (also used by the profile's
+Family tab) on "A new person"; Add Child offers the person's partners as the other
+parent (preselected when there is exactly one). The tree then refetches; "load more"
+merges and collapsed branches belong to the view (root, direction, depth), so they
+survive the refetch and the viewport is not refitted. If the new relative falls
+outside the current view (e.g. a child in the Ancestors view) a toast says so.
 
 UI extension slots (`web/src/plugins/registry.ts`):
 

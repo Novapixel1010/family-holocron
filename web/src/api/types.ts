@@ -50,6 +50,8 @@ export type Sex = "M" | "F" | "U";
 
 export interface PersonInput {
   givenName: string;
+  /** Optional middle name(s); "" when none. */
+  middleName: string;
   surname: string;
   nickname: string;
   sex: Sex;
@@ -174,6 +176,7 @@ export interface TreeSummary {
   id: number;
   name: string;
   givenName: string;
+  middleName: string;
   surname: string;
   sex: Sex;
   birthDate: string;

@@ -44,7 +44,7 @@ func loadParticipants(ctx context.Context, q querier, events []*store.Event) err
 		ids = append(ids, e.ID)
 	}
 	ph, args := inClause(ids)
-	rows, err := q.QueryContext(ctx, `SELECT ep.event_id, ep.person_id, ep.role, p.given_name, p.surname
+	rows, err := q.QueryContext(ctx, `SELECT ep.event_id, ep.person_id, ep.role, p.given_name, p.middle_name, p.surname
 		FROM event_participant ep JOIN person p ON p.id = ep.person_id
 		WHERE ep.event_id IN (`+ph+`) ORDER BY ep.event_id, ep.rowid`, args...)
 	if err != nil {
@@ -54,11 +54,11 @@ func loadParticipants(ctx context.Context, q querier, events []*store.Event) err
 	for rows.Next() {
 		var eid int64
 		var ep store.EventParticipant
-		var given, sur string
-		if err := rows.Scan(&eid, &ep.PersonID, &ep.Role, &given, &sur); err != nil {
+		var given, middle, sur string
+		if err := rows.Scan(&eid, &ep.PersonID, &ep.Role, &given, &middle, &sur); err != nil {
 			return err
 		}
-		ep.Name = (&store.Person{GivenName: given, Surname: sur}).DisplayName()
+		ep.Name = (&store.Person{GivenName: given, MiddleName: middle, Surname: sur}).DisplayName()
 		byID[eid].Participants = append(byID[eid].Participants, ep)
 	}
 	return rows.Err()

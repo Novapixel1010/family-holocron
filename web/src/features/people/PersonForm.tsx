@@ -12,7 +12,7 @@ import { checkVitals, parseISODate } from "@/lib/dates";
 import { formatGenDate, isSortableDate, SEX_OPTIONS, STATUS_OPTIONS, vitalStatus, type VitalStatus } from "@/lib/format";
 
 export const emptyPerson: PersonInput = {
-  givenName: "", surname: "", nickname: "", sex: "U", birthDate: "", birthPlace: "", deathDate: "", deathPlace: "",
+  givenName: "", middleName: "", surname: "", nickname: "", sex: "U", birthDate: "", birthPlace: "", deathDate: "", deathPlace: "",
   deceased: false, about: "", portraitMediaId: null,
 };
 
@@ -65,6 +65,8 @@ export function PersonForm({
     <form onSubmit={submit} className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-2">
         <TextInput label="Given names" value={p.givenName} onChange={(e) => set("givenName", e.target.value)} error={fields.givenName} autoFocus />
+        <TextInput label="Middle name (optional)" value={p.middleName} onChange={(e) => set("middleName", e.target.value)} error={fields.middleName}
+          hint="Shown in full on the profile and as initials on tree cards." />
         <TextInput label="Surname" value={p.surname} onChange={(e) => set("surname", e.target.value)} error={fields.surname} hint="Birth surname is usually best." />
         <TextInput label="Nickname" value={p.nickname} onChange={(e) => set("nickname", e.target.value)} error={fields.nickname} />
         <Select label="Sex" value={p.sex} onChange={(e) => set("sex", e.target.value as PersonInput["sex"])} error={fields.sex} options={SEX_OPTIONS} />
