@@ -1,8 +1,18 @@
 import type { Person, Sex, UserRef } from "@/api/types";
 
-export function personName(p: Pick<Person, "givenName" | "surname"> | null | undefined): string {
+type NameParts = Pick<Person, "givenName" | "surname"> & { middleName?: string };
+
+/** "Given Middle Surname" (blank parts skipped). */
+export function personName(p: NameParts | null | undefined): string {
   if (!p) return "Unknown person";
-  const n = [p.givenName, p.surname].filter(Boolean).join(" ").trim();
+  const n = [p.givenName, p.middleName, p.surname].map((s) => (s ?? "").trim()).filter(Boolean).join(" ");
+  return n || "Unnamed person";
+}
+
+/** Compact name for tree cards: middle names become initials ("Mary Elizabeth Anne Holloway" → "Mary E. A. Holloway"). */
+export function shortName(p: NameParts): string {
+  const initials = (p.middleName ?? "").split(/\s+/).filter(Boolean).map((m) => `${m[0].toUpperCase()}.`).join(" ");
+  const n = [p.givenName.trim(), initials, p.surname.trim()].filter(Boolean).join(" ");
   return n || "Unnamed person";
 }
 

@@ -5541,6 +5541,10 @@ const docTemplate = `{
                 "id": {
                     "type": "integer"
                 },
+                "middleName": {
+                    "description": "optional; \"\" when unknown or none",
+                    "type": "string"
+                },
                 "nickname": {
                     "type": "string"
                 },
@@ -5586,6 +5590,10 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "givenName": {
+                    "type": "string"
+                },
+                "middleName": {
+                    "description": "optional",
                     "type": "string"
                 },
                 "nickname": {
@@ -6166,6 +6174,9 @@ const docTemplate = `{
                 "living": {
                     "type": "boolean"
                 },
+                "middleName": {
+                    "type": "string"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -6267,6 +6278,9 @@ const docTemplate = `{
                 },
                 "living": {
                     "type": "boolean"
+                },
+                "middleName": {
+                    "type": "string"
                 },
                 "name": {
                     "type": "string"

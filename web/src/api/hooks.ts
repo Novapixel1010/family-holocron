@@ -62,7 +62,7 @@ export function useDeletePerson() {
 
 export function toPersonInput(p: Person): PersonInput {
   return {
-    givenName: p.givenName, surname: p.surname, nickname: p.nickname, sex: p.sex, birthDate: p.birthDate,
+    givenName: p.givenName, middleName: p.middleName ?? "", surname: p.surname, nickname: p.nickname, sex: p.sex, birthDate: p.birthDate,
     birthPlace: p.birthPlace, deathDate: p.deathDate, deathPlace: p.deathPlace, deceased: p.deceased,
     about: p.about, portraitMediaId: p.portraitMediaId,
   };

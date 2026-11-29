@@ -1,5 +1,7 @@
 package store
 
+import "strings"
+
 // Sex values follow GEDCOM: M (male), F (female) or U (unknown). These three are
 // the only values accepted; migration 0005 turned the former X ("other") into U.
 const (
@@ -19,6 +21,7 @@ type Person struct {
 	ID              int64  `json:"id"`
 	UID             string `json:"uid"`
 	GivenName       string `json:"givenName"`
+	MiddleName      string `json:"middleName"` // optional; "" when unknown or none
 	Surname         string `json:"surname"`
 	Nickname        string `json:"nickname"`
 	Sex             string `json:"sex"`
@@ -35,15 +38,9 @@ type Person struct {
 	Attribution
 }
 
-// DisplayName returns "Given Surname" with a fallback.
+// DisplayName returns "Given Middle Surname" (blank parts skipped) with a fallback.
 func (p *Person) DisplayName() string {
-	n := p.GivenName
-	if p.Surname != "" {
-		if n != "" {
-			n += " "
-		}
-		n += p.Surname
-	}
+	n := strings.Join(strings.Fields(p.GivenName+" "+p.MiddleName+" "+p.Surname), " ")
 	if n == "" {
 		return "Unnamed person"
 	}
@@ -57,6 +54,7 @@ func (p *Person) IsLiving() bool { return !p.Deceased && p.DeathDate == "" }
 type PersonInput struct {
 	UID             string `json:"uid,omitempty"` // optional on create (generated)
 	GivenName       string `json:"givenName"`
+	MiddleName      string `json:"middleName"` // optional
 	Surname         string `json:"surname"`
 	Nickname        string `json:"nickname"`
 	Sex             string `json:"sex"`

@@ -10,7 +10,7 @@ import (
 	"github.com/novapixel1010/family-holocron/store"
 )
 
-var personSelect = `SELECT p.id, p.uid, p.given_name, p.surname, p.nickname, p.sex,
+var personSelect = `SELECT p.id, p.uid, p.given_name, p.middle_name, p.surname, p.nickname, p.sex,
 	p.birth_date, p.birth_sort, p.birth_place, p.death_date, p.death_sort, p.death_place,
 	p.deceased, p.about, p.portrait_media_id, ` + attrSelect("p") + ` FROM person p` + attrJoin("p")
 
@@ -18,7 +18,7 @@ func scanPerson(r rowScanner) (*store.Person, error) {
 	p := &store.Person{}
 	var a attrScan
 	var portrait sql.NullInt64
-	dest := []any{&p.ID, &p.UID, &p.GivenName, &p.Surname, &p.Nickname, &p.Sex,
+	dest := []any{&p.ID, &p.UID, &p.GivenName, &p.MiddleName, &p.Surname, &p.Nickname, &p.Sex,
 		&p.BirthDate, &p.BirthSort, &p.BirthPlace, &p.DeathDate, &p.DeathSort, &p.DeathPlace,
 		&p.Deceased, &p.About, &portrait}
 	if err := r.Scan(append(dest, a.dest()...)...); err != nil {
@@ -41,11 +41,11 @@ func (t *tx) insertPerson(ctx context.Context, actor store.Actor, in store.Perso
 		uid = newUID()
 	}
 	ts := now()
-	res, err := t.ExecContext(ctx, `INSERT INTO person (uid, given_name, surname, nickname, sex,
+	res, err := t.ExecContext(ctx, `INSERT INTO person (uid, given_name, middle_name, surname, nickname, sex,
 		birth_date, birth_sort, birth_place, death_date, death_sort, death_place, deceased, about, portrait_media_id,
 		created_by_user_id, updated_by_user_id, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		uid, in.GivenName, in.Surname, in.Nickname, in.Sex,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		uid, in.GivenName, in.MiddleName, in.Surname, in.Nickname, in.Sex,
 		in.BirthDate, gendate.Parse(in.BirthDate).SortKey(), in.BirthPlace,
 		in.DeathDate, gendate.Parse(in.DeathDate).SortKey(), in.DeathPlace, in.Deceased, in.About,
 		nullIDPtr(in.PortraitMediaID), nullID(actor.UserID), nullID(actor.UserID), ts, ts)
@@ -103,9 +103,9 @@ func (d *DB) ListPersons(ctx context.Context, f store.FindPerson) ([]*store.Pers
 	if q := strings.TrimSpace(f.Query); q != "" {
 		for _, term := range strings.Fields(q) {
 			like := likeEscape(term)
-			where = append(where, `(p.given_name LIKE ? ESCAPE '\' OR p.surname LIKE ? ESCAPE '\' OR p.nickname LIKE ? ESCAPE '\'
-				OR p.birth_place LIKE ? ESCAPE '\' OR p.death_place LIKE ? ESCAPE '\' OR p.birth_date LIKE ? ESCAPE '\')`)
-			args = append(args, like, like, like, like, like, like)
+			where = append(where, `(p.given_name LIKE ? ESCAPE '\' OR p.middle_name LIKE ? ESCAPE '\' OR p.surname LIKE ? ESCAPE '\'
+				OR p.nickname LIKE ? ESCAPE '\' OR p.birth_place LIKE ? ESCAPE '\' OR p.death_place LIKE ? ESCAPE '\' OR p.birth_date LIKE ? ESCAPE '\')`)
+			args = append(args, like, like, like, like, like, like, like)
 		}
 	}
 	cond := ""
@@ -154,10 +154,10 @@ func (d *DB) UpdatePerson(ctx context.Context, actor store.Actor, id int64, in s
 		if err != nil {
 			return err
 		}
-		_, err = t.ExecContext(ctx, `UPDATE person SET given_name = ?, surname = ?, nickname = ?, sex = ?,
+		_, err = t.ExecContext(ctx, `UPDATE person SET given_name = ?, middle_name = ?, surname = ?, nickname = ?, sex = ?,
 			birth_date = ?, birth_sort = ?, birth_place = ?, death_date = ?, death_sort = ?, death_place = ?,
 			deceased = ?, about = ?, portrait_media_id = ?, updated_by_user_id = ?, updated_at = ? WHERE id = ?`,
-			in.GivenName, in.Surname, in.Nickname, in.Sex,
+			in.GivenName, in.MiddleName, in.Surname, in.Nickname, in.Sex,
 			in.BirthDate, gendate.Parse(in.BirthDate).SortKey(), in.BirthPlace,
 			in.DeathDate, gendate.Parse(in.DeathDate).SortKey(), in.DeathPlace,
 			in.Deceased, in.About, nullIDPtr(in.PortraitMediaID), nullID(actor.UserID), now(), id)

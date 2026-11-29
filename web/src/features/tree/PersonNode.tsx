@@ -2,7 +2,9 @@ import { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { Avatar } from "@/components/ui/Avatar";
 import { vitalRange } from "@/lib/dates";
+import { shortName } from "@/lib/format";
 import { PERSON_H, PERSON_W, type PersonFlowNode } from "./graph";
+import { QuickAddButton } from "./QuickAddMenu";
 import { useTreeActions } from "./TreeContext";
 
 const sexBar: Record<string, string> = { M: "bg-sky-600", F: "bg-rose-600", X: "bg-violet-600", U: "bg-stone-400" };
@@ -10,7 +12,7 @@ const hiddenHandle = "!h-px !w-px !min-h-0 !min-w-0 !border-0 !bg-transparent !o
 
 /** Person card rendered inside React Flow. Positioned by Dagre; not draggable. */
 export const PersonNode = memo(function PersonNode({ data }: NodeProps<PersonFlowNode>) {
-  const { direction, selectedId, loadingId, collapsed, onToggle, onFocus } = useTreeActions();
+  const { direction, selectedId, loadingId, collapsed, onToggle, onFocus, onQuickAdd } = useTreeActions();
   const p = data.person;
   const years = vitalRange({ birthDate: p.birthDate, deathDate: p.deathDate, deceased: !p.living });
   const selected = selectedId === p.id;
@@ -20,6 +22,10 @@ export const PersonNode = memo(function PersonNode({ data }: NodeProps<PersonFlo
   const toggleLabel = p.hasMore && !isCollapsed ? `Load more generations for ${p.name}` : isCollapsed ? `Expand ${p.name}` : `Collapse ${p.name}`;
   // The toggle sits on the edge that faces the next generation.
   const togglePos = direction === "ancestors" ? "-top-3" : "-bottom-3";
+  // Top-right actions: "+" (editors) and center-here (not on the root); the name leaves room for them.
+  const actionCount = (onQuickAdd ? 1 : 0) + (data.isRoot ? 0 : 1);
+  const namePad = actionCount === 2 ? "pr-12" : actionCount === 1 ? "pr-6" : "";
+  const display = shortName(p);
 
   return (
     <div style={{ width: PERSON_W, height: PERSON_H }}
@@ -33,7 +39,7 @@ export const PersonNode = memo(function PersonNode({ data }: NodeProps<PersonFlo
         className="nodrag nopan flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xl py-2 pl-2 pr-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
         <Avatar name={p.name} sex={p.sex} mediaId={p.portraitMediaId} size={40} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate pr-6 text-sm font-semibold text-stone-900 dark:text-stone-100">{p.name}</span>
+          <span className={`block truncate ${namePad} text-sm font-semibold text-stone-900 dark:text-stone-100`} title={display !== p.name ? p.name : undefined}>{display}</span>
           <span className="block truncate text-[11px] tabular-nums tracking-tight text-stone-500 dark:text-stone-400" title={years || undefined}>{years || (p.living ? "Living" : "Dates unknown")}</span>
           <span className="mt-1 flex gap-1">
             {data.isRoot && <span className="rounded-full bg-brand-100 px-1.5 py-px text-[10px] font-medium text-brand-800 dark:bg-brand-900/60 dark:text-brand-200">Root</span>}
@@ -42,11 +48,16 @@ export const PersonNode = memo(function PersonNode({ data }: NodeProps<PersonFlo
           </span>
         </span>
       </button>
-      {!data.isRoot && (
-        <button type="button" onClick={(e) => { e.stopPropagation(); onFocus(p); }} aria-label={`Center tree on ${p.name}`} title="Center tree here"
-          className="nodrag nopan absolute right-1.5 top-1.5 rounded-md px-1.5 py-0.5 text-sm text-stone-400 opacity-70 hover:bg-stone-100 hover:text-brand-700 group-hover:opacity-100 focus-visible:opacity-100 dark:hover:bg-stone-800">
-          ⌖
-        </button>
+      {actionCount > 0 && (
+        <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5">
+          {!data.isRoot && (
+            <button type="button" onClick={(e) => { e.stopPropagation(); onFocus(p); }} aria-label={`Center tree on ${p.name}`} title="Center tree here"
+              className="nodrag nopan flex h-6 w-6 items-center justify-center rounded-md text-sm leading-none text-stone-400 opacity-70 hover:bg-stone-100 hover:text-brand-700 group-hover:opacity-100 focus-visible:opacity-100 dark:hover:bg-stone-800">
+              ⌖
+            </button>
+          )}
+          {onQuickAdd && <QuickAddButton person={p} />}
+        </div>
       )}
       {canToggle && (
         <button type="button" onClick={(e) => { e.stopPropagation(); if (!loading) onToggle(p); }} aria-label={toggleLabel} title={toggleLabel} aria-busy={loading || undefined}

@@ -5534,6 +5534,10 @@
                 "id": {
                     "type": "integer"
                 },
+                "middleName": {
+                    "description": "optional; \"\" when unknown or none",
+                    "type": "string"
+                },
                 "nickname": {
                     "type": "string"
                 },
@@ -5579,6 +5583,10 @@
                     "type": "boolean"
                 },
                 "givenName": {
+                    "type": "string"
+                },
+                "middleName": {
+                    "description": "optional",
                     "type": "string"
                 },
                 "nickname": {
@@ -6159,6 +6167,9 @@
                 "living": {
                     "type": "boolean"
                 },
+                "middleName": {
+                    "type": "string"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -6260,6 +6271,9 @@
                 },
                 "living": {
                     "type": "boolean"
+                },
+                "middleName": {
+                    "type": "string"
                 },
                 "name": {
                     "type": "string"

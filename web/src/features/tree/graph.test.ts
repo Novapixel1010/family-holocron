@@ -3,7 +3,7 @@ import type { GraphLink, GraphPerson, GraphRole } from "@/api/types";
 import { buildFlow, familyUnits, mergeGraph, overlaps, personKey, visibleGraph, PERSON_H, type TreeGraph } from "./graph";
 
 const person = (id: number, generation: number, role: GraphRole = "ancestor", hasMore = false): GraphPerson => ({
-  id, name: `P${id}`, givenName: `P${id}`, surname: "", sex: "U", birthDate: "", deathDate: "", birthYear: 0, deathYear: 0,
+  id, name: `P${id}`, givenName: `P${id}`, middleName: "", surname: "", sex: "U", birthDate: "", deathDate: "", birthYear: 0, deathYear: 0,
   living: true, portraitMediaId: null, hasAbout: false, generation, role, hasMore,
 });
 let relId = 100;

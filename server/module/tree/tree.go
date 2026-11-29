@@ -25,6 +25,7 @@ type Summary struct {
 	ID              int64  `json:"id"`
 	Name            string `json:"name"`
 	GivenName       string `json:"givenName"`
+	MiddleName      string `json:"middleName"`
 	Surname         string `json:"surname"`
 	Sex             string `json:"sex"`
 	BirthDate       string `json:"birthDate"`
@@ -37,7 +38,7 @@ type Summary struct {
 }
 
 func summarize(p *store.Person) *Summary {
-	return &Summary{ID: p.ID, Name: p.DisplayName(), GivenName: p.GivenName, Surname: p.Surname, Sex: p.Sex,
+	return &Summary{ID: p.ID, Name: p.DisplayName(), GivenName: p.GivenName, MiddleName: p.MiddleName, Surname: p.Surname, Sex: p.Sex,
 		BirthDate: p.BirthDate, DeathDate: p.DeathDate, BirthYear: gendate.Parse(p.BirthDate).Year,
 		DeathYear: gendate.Parse(p.DeathDate).Year, Living: p.IsLiving(), PortraitMediaID: p.PortraitMediaID,
 		HasAbout: strings.TrimSpace(p.About) != ""}

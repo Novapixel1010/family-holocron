@@ -45,3 +45,15 @@ describe("sex and status", () => {
     expect(vitalStatus({ deceased: false, deathDate: "", deathPlace: "Leeds" })).toBe("deceased");
   });
 });
+
+describe("names", () => {
+  it("includes middle names when present", async () => {
+    const { personName, shortName } = await import("./format");
+    expect(personName({ givenName: "Mary", middleName: "Elizabeth Anne", surname: "Holloway" })).toBe("Mary Elizabeth Anne Holloway");
+    expect(personName({ givenName: "Mary", middleName: "", surname: "Holloway" })).toBe("Mary Holloway");
+    expect(personName({ givenName: "Mary", surname: "Holloway" })).toBe("Mary Holloway");
+    expect(shortName({ givenName: "Mary", middleName: "elizabeth  Anne", surname: "Holloway" })).toBe("Mary E. A. Holloway");
+    expect(shortName({ givenName: "Tom", middleName: "", surname: "Hale" })).toBe("Tom Hale");
+    expect(shortName({ givenName: "", middleName: "", surname: "" })).toBe("Unnamed person");
+  });
+});
