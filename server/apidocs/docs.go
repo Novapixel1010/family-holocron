@@ -1548,8 +1548,23 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Text search",
+                        "description": "Search title, file name, description and linked people's names",
                         "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exact unique ID (uid)",
+                        "name": "uid",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "image"
+                        ],
+                        "type": "string",
+                        "description": "Only this kind of file",
+                        "name": "type",
                         "in": "query"
                     },
                     {
@@ -2102,6 +2117,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "description": "Exact unique ID (uid)",
+                        "name": "uid",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "default": 50,
                         "description": "Page size (1–1000)",
@@ -2576,6 +2597,82 @@ const docTemplate = `{
                     },
                     "422": {
                         "description": "Validation failed; see error.fields",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/persons/{id}/portrait": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Sets the person's profile photo to an uploaded image (which is also linked to the person), or removes it with mediaId null. Only the photo reference changes; the media item itself is kept. Requires the editor or admin role.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "People"
+                ],
+                "summary": "Set or remove a profile photo",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Person ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Image to use, or null",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/person.PortraitRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/store.Person"
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed request",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in, or the access token is invalid, revoked or expired",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed for your role, or a temporary password must be changed first",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Person not found",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unknown media item, or not an image",
                         "schema": {
                             "$ref": "#/definitions/apiutil.ErrorResponse"
                         }
@@ -5025,6 +5122,16 @@ const docTemplate = `{
                 }
             }
         },
+        "person.PortraitRequest": {
+            "type": "object",
+            "properties": {
+                "mediaId": {
+                    "description": "MediaID is an image to use as the profile photo, or null to remove the photo.",
+                    "type": "integer",
+                    "x-nullable": true
+                }
+            }
+        },
         "person.Relative": {
             "type": "object",
             "properties": {
@@ -5411,6 +5518,13 @@ const docTemplate = `{
                 "originalName": {
                     "type": "string"
                 },
+                "people": {
+                    "description": "People are the linked people (same order as PersonIDs is not guaranteed; sorted by name).",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/store.MediaPerson"
+                    }
+                },
                 "personIds": {
                     "type": "array",
                     "items": {
@@ -5456,6 +5570,20 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "store.MediaPerson": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "uid": {
                     "type": "string"
                 }
             }

@@ -79,6 +79,7 @@ const (
 // FindPerson filters persons.
 type FindPerson struct {
 	IDs    []int64
+	UID    string // exact uid
 	Query  string // matches given name, surname, nickname, places
 	Sort   PersonSort
 	Limit  int

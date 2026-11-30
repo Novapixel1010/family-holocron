@@ -25,7 +25,7 @@ export function MediaPage() {
   return (
     <PageContainer wide>
       <PageHeader title="Media" subtitle={list.data ? `${list.data.total} item${list.data.total === 1 ? "" : "s"}` : undefined} actions={canEdit && <UploadButton />} />
-      <input type="search" aria-label="Search media" className={`${inputClass} mb-4 max-w-sm`} placeholder="Search titles, file names, descriptions…" value={text} onChange={(e) => setText(e.target.value)} />
+      <input type="search" aria-label="Search media" className={`${inputClass} mb-4 max-w-sm`} placeholder="Search titles, file names, descriptions, people…" value={text} onChange={(e) => setText(e.target.value)} />
       {list.isPending ? (
         <LoadingState label="Loading media…" />
       ) : list.isError ? (

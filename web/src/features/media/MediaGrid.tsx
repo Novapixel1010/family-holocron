@@ -11,7 +11,7 @@ import { PersonPicker } from "@/components/ui/PersonPicker";
 import { InlineError, Spinner } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { dateHint } from "@/features/people/PersonForm";
-import { fileSize, personName } from "@/lib/format";
+import { fileSize, linkedLabel, personName } from "@/lib/format";
 
 export function MediaThumb({ m, className = "" }: { m: Media; className?: string }) {
   const [broken, setBroken] = useState(false);
@@ -31,6 +31,7 @@ export function MediaGrid({ items, onOpen }: { items: Media[]; onOpen: (m: Media
             <div className="aspect-square overflow-hidden"><MediaThumb m={m} className="transition group-hover:scale-105" /></div>
             <div className="p-2">
               <div className="truncate text-sm font-medium">{m.title || m.originalName}</div>
+              <div className="truncate text-xs text-stone-600 dark:text-stone-400" title={m.people.map((p) => p.name).join(", ") || undefined}>{linkedLabel(m.people)}</div>
               <div className="text-xs text-stone-500">{m.takenDate || fileSize(m.sizeBytes)}</div>
             </div>
           </button>

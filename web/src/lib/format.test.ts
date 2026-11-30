@@ -57,3 +57,15 @@ describe("names", () => {
     expect(shortName({ givenName: "", middleName: "", surname: "" })).toBe("Unnamed person");
   });
 });
+
+describe("linkedLabel", () => {
+  it("summarizes linked people", async () => {
+    const { linkedLabel } = await import("./format");
+    const p = (id: number, name: string) => ({ id, uid: `u${id}`, name });
+    expect(linkedLabel([])).toBe("Unlinked");
+    expect(linkedLabel(undefined)).toBe("Unlinked");
+    expect(linkedLabel([p(1, "Mary Hale")])).toBe("Linked to Mary Hale");
+    expect(linkedLabel([p(1, "Mary Hale"), p(2, "Tom Hale")])).toBe("Linked to Mary Hale and Tom Hale");
+    expect(linkedLabel([p(1, "A"), p(2, "B"), p(3, "C")])).toBe("Linked to 3 people");
+  });
+});

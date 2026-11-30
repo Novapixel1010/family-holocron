@@ -23,6 +23,7 @@ func (m *Module) Register(rt *apiutil.Router) {
 	rt.Handle("PUT /api/v1/persons/{id}", apiutil.Editor, m.update)
 	rt.Handle("DELETE /api/v1/persons/{id}", apiutil.Editor, m.delete)
 	rt.Handle("GET /api/v1/persons/{id}/family", apiutil.Viewer, m.family)
+	rt.Handle("PUT /api/v1/persons/{id}/portrait", apiutil.Editor, m.setPortrait)
 
 	rt.Handle("GET /api/v1/relationships", apiutil.Viewer, m.listRels)
 	rt.Handle("POST /api/v1/relationships", apiutil.Editor, m.createRel)
@@ -43,6 +44,7 @@ func (m *Module) Register(rt *apiutil.Router) {
 // @Param			q	query	string	false	"Name search"
 // @Param			sort	query	string	false	"Sort order"	Enums(name, birth, updated)
 // @Param			ids	query	string	false	"Comma-separated person IDs"
+// @Param			uid	query	string	false	"Exact unique ID (uid)"
 // @Param			limit	query	int	false	"Page size (1–1000)"	default(50)
 // @Param			offset	query	int	false	"Offset"	default(0)
 // @Success		200	{object}	person.PersonPage
@@ -55,6 +57,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
 	find := store.FindPerson{
 		Query:  q.Get("q"),
+		UID:    strings.TrimSpace(q.Get("uid")),
 		Sort:   store.PersonSort(q.Get("sort")),
 		Limit:  apiutil.QueryInt(r, "limit", 50, 1, 1000),
 		Offset: apiutil.QueryInt(r, "offset", 0, 0, 1<<30),
@@ -572,4 +575,44 @@ func (m *Module) deleteNote(w http.ResponseWriter, r *http.Request) error {
 		return notFound(err, "Note")
 	}
 	return apiutil.NoContent(w)
+}
+
+// PortraitRequest is the body of PUT /persons/{id}/portrait.
+type PortraitRequest struct {
+	// MediaID is an image to use as the profile photo, or null to remove the photo.
+	MediaID *int64 `json:"mediaId" extensions:"x-nullable"`
+}
+
+// @Summary		Set or remove a profile photo
+// @Description	Sets the person's profile photo to an uploaded image (which is also linked to the person), or removes it with mediaId null. Only the photo reference changes; the media item itself is kept. Requires the editor or admin role.
+// @Tags			People
+// @Accept			json
+// @Produce		json
+// @Param			id	path	int	true	"Person ID"
+// @Param			body	body	person.PortraitRequest	true	"Image to use, or null"
+// @Success		200	{object}	store.Person
+// @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Person not found"
+// @Failure		422	{object}	apiutil.ErrorResponse	"Unknown media item, or not an image"
+// @Security		BearerAuth
+// @Router			/v1/persons/{id}/portrait [put]
+func (m *Module) setPortrait(w http.ResponseWriter, r *http.Request) error {
+	id, err := apiutil.PathID(r, "id")
+	if err != nil {
+		return err
+	}
+	var in PortraitRequest
+	if err := apiutil.Decode(r, &in); err != nil {
+		return err
+	}
+	if in.MediaID != nil && *in.MediaID <= 0 {
+		return store.Invalid("mediaId", "invalid media id")
+	}
+	p, err := m.Store.SetPortrait(r.Context(), apiutil.ActorFrom(r.Context()), id, in.MediaID)
+	if err != nil {
+		return notFound(err, "Person")
+	}
+	return apiutil.OK(w, p)
 }

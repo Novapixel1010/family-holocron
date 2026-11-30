@@ -1,6 +1,7 @@
 package store
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -98,6 +99,7 @@ func (in *PersonInput) Normalize() error {
 		v.short(f, s)
 	}
 	v.check(ValidSex(in.Sex), "sex", SexError)
+	v.check(in.UID == "" || uidRe.MatchString(in.UID), "uid", "may only contain letters, digits, '.', '_', ':' and '-' (1–64 characters)")
 	v.long("about", in.About)
 	return v.err()
 }
@@ -188,3 +190,6 @@ func (in *MediaInput) Normalize() error {
 	in.PersonIDs = slices.Compact(slices.Sorted(slices.Values(in.PersonIDs)))
 	return v.err()
 }
+
+// uidRe is the accepted form of a client-supplied uid (generated ones are 24 hex digits).
+var uidRe = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,64}$`)

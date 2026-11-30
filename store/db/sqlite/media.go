@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/novapixel1010/family-holocron/store"
@@ -12,7 +13,7 @@ var mediaSelect = `SELECT m.id, m.uid, m.storage_path, m.original_name, m.mime_t
 	m.title, m.description, m.taken_date, ` + attrSelect("m") + ` FROM media m` + attrJoin("m")
 
 func scanMedia(r rowScanner) (*store.Media, error) {
-	m := &store.Media{PersonIDs: []int64{}}
+	m := &store.Media{PersonIDs: []int64{}, People: []store.MediaPerson{}}
 	var a attrScan
 	dest := []any{&m.ID, &m.UID, &m.StoragePath, &m.OriginalName, &m.MimeType, &m.SizeBytes, &m.SHA256, &m.Title, &m.Description, &m.TakenDate}
 	if err := r.Scan(append(dest, a.dest()...)...); err != nil {
@@ -33,19 +34,30 @@ func loadMediaPersons(ctx context.Context, q querier, items []*store.Media) erro
 		ids = append(ids, m.ID)
 	}
 	ph, args := inClause(ids)
-	rows, err := q.QueryContext(ctx, `SELECT media_id, person_id FROM media_person WHERE media_id IN (`+ph+`) ORDER BY person_id`, args...)
+	rows, err := q.QueryContext(ctx, `SELECT mp.media_id, p.id, p.uid, p.given_name, p.middle_name, p.surname
+		FROM media_person mp JOIN person p ON p.id = mp.person_id WHERE mp.media_id IN (`+ph+`)
+		ORDER BY p.surname COLLATE NOCASE, p.given_name COLLATE NOCASE, p.id`, args...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var mid, pid int64
-		if err := rows.Scan(&mid, &pid); err != nil {
+		var mid int64
+		var p store.Person
+		if err := rows.Scan(&mid, &p.ID, &p.UID, &p.GivenName, &p.MiddleName, &p.Surname); err != nil {
 			return err
 		}
-		byID[mid].PersonIDs = append(byID[mid].PersonIDs, pid)
+		m := byID[mid]
+		m.People = append(m.People, store.MediaPerson{ID: p.ID, UID: p.UID, Name: p.DisplayName()})
+		m.PersonIDs = append(m.PersonIDs, p.ID)
 	}
-	return rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, m := range items {
+		slices.Sort(m.PersonIDs)
+	}
+	return nil
 }
 
 func (t *tx) getMedia(ctx context.Context, id int64) (*store.Media, error) {
@@ -107,7 +119,7 @@ func (d *DB) CreateMedia(ctx context.Context, actor store.Actor, m *store.Media)
 			return err
 		}
 		return t.audit(ctx, actor, store.AuditEntry{Action: store.ActionCreate, EntityType: store.EntityMedia, EntityID: id,
-			EntityLabel: mediaLabel(out), PersonIDs: out.PersonIDs, Changes: store.Diff(nil, out, "uid", "sha256")})
+			EntityLabel: mediaLabel(out), PersonIDs: out.PersonIDs, Changes: store.Diff(nil, out, "uid", "sha256", "people")})
 	})
 	return out, err
 }
@@ -129,10 +141,19 @@ func (d *DB) ListMedia(ctx context.Context, f store.FindMedia) ([]*store.Media, 
 		where = append(where, "m.id IN (SELECT media_id FROM media_person WHERE person_id = ?)")
 		args = append(args, *f.PersonID)
 	}
+	if f.UID != "" {
+		where = append(where, "m.uid = ?")
+		args = append(args, f.UID)
+	}
+	if f.Images {
+		where = append(where, "m.mime_type LIKE 'image/%'")
+	}
 	if q := strings.TrimSpace(f.Query); q != "" {
 		like := likeEscape(q)
-		where = append(where, `(m.title LIKE ? ESCAPE '\' OR m.original_name LIKE ? ESCAPE '\' OR m.description LIKE ? ESCAPE '\')`)
-		args = append(args, like, like, like)
+		where = append(where, `(m.title LIKE ? ESCAPE '\' OR m.original_name LIKE ? ESCAPE '\' OR m.description LIKE ? ESCAPE '\'
+			OR m.id IN (SELECT mp.media_id FROM media_person mp JOIN person p ON p.id = mp.person_id
+				WHERE (p.given_name || ' ' || p.middle_name || ' ' || p.surname) LIKE ? ESCAPE '\'))`)
+		args = append(args, like, like, like, like)
 	}
 	cond := ""
 	if len(where) > 0 {
@@ -187,7 +208,7 @@ func (d *DB) UpdateMedia(ctx context.Context, actor store.Actor, id int64, in st
 		if out, err = t.getMedia(ctx, id); err != nil {
 			return err
 		}
-		changes := store.Diff(before, out, "uid", "sha256")
+		changes := store.Diff(before, out, "uid", "sha256", "people")
 		if len(changes) == 0 {
 			return nil
 		}
@@ -204,10 +225,15 @@ func (d *DB) DeleteMedia(ctx context.Context, actor store.Actor, id int64) error
 		if err != nil {
 			return err
 		}
+		// Clear it as anyone's profile photo first, with an audit entry per person (the
+		// ON DELETE SET NULL foreign key would do it silently).
+		if err := t.clearPortraits(ctx, actor, id); err != nil {
+			return err
+		}
 		if _, err := t.ExecContext(ctx, `DELETE FROM media WHERE id = ?`, id); err != nil {
 			return err
 		}
 		return t.audit(ctx, actor, store.AuditEntry{Action: store.ActionDelete, EntityType: store.EntityMedia, EntityID: id,
-			EntityLabel: mediaLabel(m), PersonIDs: m.PersonIDs, Changes: store.Diff(m, nil, "uid", "sha256")})
+			EntityLabel: mediaLabel(m), PersonIDs: m.PersonIDs, Changes: store.Diff(m, nil, "uid", "sha256", "people")})
 	})
 }

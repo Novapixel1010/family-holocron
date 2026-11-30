@@ -135,11 +135,12 @@ export const fetchTree = (id: number, direction: TreeDirection, generations: num
 
 // ---- media -----------------------------------------------------------------------
 
-export const useMediaList = (params: { personId?: number; q?: string; limit?: number; offset?: number }) =>
+export const useMediaList = (params: { personId?: number; q?: string; type?: "image"; limit?: number; offset?: number }, enabled = true) =>
   useQuery({
     queryKey: ["media", params],
     queryFn: () => api.get<Page<Media>>(`/api/v1/media${qs(params)}`),
     placeholderData: keepPreviousData,
+    enabled,
   });
 
 export const useUploadMedia = () =>
@@ -152,6 +153,10 @@ export const useUploadMedia = () =>
   });
 export const useUpdateMedia = () =>
   useDataMutation(({ id, input }: { id: number; input: MediaInput }) => api.put<Media>(`/api/v1/media/${id}`, input));
+/** Sets (mediaId) or removes (null) a person's profile photo. */
+export const useSetPortrait = () =>
+  useDataMutation(({ personId, mediaId }: { personId: number; mediaId: number | null }) =>
+    api.put<Person>(`/api/v1/persons/${personId}/portrait`, { mediaId }));
 export const useDeleteMedia = () => useDataMutation((id: number) => api.del(`/api/v1/media/${id}`));
 
 // ---- audit, stats, users ---------------------------------------------------------

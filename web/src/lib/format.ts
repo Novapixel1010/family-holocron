@@ -1,4 +1,4 @@
-import type { Person, Sex, UserRef } from "@/api/types";
+import type { MediaPerson, Person, Sex, UserRef } from "@/api/types";
 
 type NameParts = Pick<Person, "givenName" | "surname"> & { middleName?: string };
 
@@ -129,3 +129,12 @@ export const EVENT_ICON: Record<string, string> = {
   emigration: "⛵", naturalization: "⚑", religion: "✧", medical: "✚", retirement: "☼", census: "☷", custom: "•",
   family: "♥", historical: "⌛",
 };
+
+/** One line about who a media item is linked to: "Linked to Mary Hale", "Linked to Mary Hale and Tom Hale", "Linked to 3 people" or "Unlinked". */
+export function linkedLabel(people: MediaPerson[] | undefined): string {
+  const list = people ?? [];
+  if (list.length === 0) return "Unlinked";
+  if (list.length === 1) return `Linked to ${list[0].name}`;
+  if (list.length === 2) return `Linked to ${list[0].name} and ${list[1].name}`;
+  return `Linked to ${list.length} people`;
+}
