@@ -78,7 +78,7 @@ Every mutation writes an `audit_log` row **in the same transaction**.
 |---|---|
 | `user` | `username` (unique, nocase), `display_name`, `email`, `password_hash` (bcrypt; empty = no local password, reserved for identity-provider accounts), `must_change_password` (temporary password; a CHECK allows it only with a local password), `role` (`admin`/`editor`/`viewer`), `status` |
 | `session` | `token_hash` (sha256 of cookie token), `user_id`, `expires_at`, `last_seen_at` |
-| `tree_layout_settings` | the family tree layout template, one row (`id = 1`, migration `0008`): `node_spacing` (20–300), `rank_spacing` (60–400, generation gap), `edge_style` (`step`/`smoothstep`/`straight`), `partner_line_style` (`solid`/`dashed`/`dotted`), `stroke_width` (1–6), `updated_by_user_id`, `updated_at`; CHECK constraints mirror the API's validation, and a missing row reads as the defaults (80 / 120 / smoothstep / solid / 2) |
+| `tree_layout_settings` | the family tree layout template, one row (`id = 1`, migration `0008`): `node_spacing` (20–300), `rank_spacing` (60–400, generation gap), `edge_style` (`step`/`smoothstep`/`straight`), `partner_line_style` (`solid`/`dashed`/`dotted`), `stroke_width` (1–6), and per kind of line a `#rrggbb` colour + pattern (migration `0009`): `partner_color`/`partner_line_style`, `biological_color`/`biological_line_style`, `step_color`/`step_line_style`; `updated_by_user_id`, `updated_at`. CHECK constraints mirror the API's validation; a missing row reads as the defaults (80 / 120 / smoothstep / 2 px; partner #f43f5e solid, biological #a8a29e solid, step #d97706 dashed) |
 | `user_access_tokens` | personal access tokens: `user_id` (cascade), `description`, `token_hash` (unique sha256 hex; the plaintext is never stored), `expires_at` (NULL = never), `last_used_at`, `created_at` (migration `0004`) |
 | `person` | `uid` (stable external id — see *Unique IDs* below), `given_name`, `middle_name` (optional, migration `0006`; shown in full on profiles and as initials on tree cards), `surname`, `nickname`, `sex` (`M`/`F`/`U` only — the API answers anything else with `400 invalid_sex`; migration `0005` turned the former `X` into `U`), `birth_date`/`birth_sort`/`birth_place`, `death_date`/`death_sort`/`death_place`, `deceased` (the form's Living/Deceased **Status**: Living saves `deceased=false` with no death date or place; Deceased keeps the death date optional), **`about`** (Markdown biography), `portrait_media_id`, attribution |
 | `relationship` | `type` (`parent`/`spouse`), `person1_id`, `person2_id` (parent→child; spouses normalised low→high), `subtype` (biological/adopted/step/foster · married/partner/divorced/separated), `start_date`, `end_date`, `notes`, attribution; unique `(type, person1_id, person2_id)` |
@@ -138,7 +138,7 @@ Access levels: **public**, **viewer** (any signed-in user), **editor**, **admin*
 | `GET/POST /api/v1/persons/{id}/notes` · `PUT/DELETE /notes/{id}` | viewer/editor | |
 | `GET/POST /api/v1/events` · `GET/PUT/DELETE /events/{id}` | viewer/editor | participants inline |
 | `GET /api/v1/timeline` | viewer | `?personId=&types=&q=&from=&to=` |
-| `GET /api/v1/tree-layout` · `PUT /api/v1/admin/tree-layout` | viewer / admin | the shared tree layout template (+ `defaults`); edited in Settings → Tree layout with a live preview; audited |
+| `GET /api/v1/tree-layout` · `PUT /api/v1/admin/tree-layout` | viewer / admin | the shared tree layout template (+ `defaults`), including per-relationship line colours and patterns; PUT changes only the fields sent; edited in Settings → Tree layout with a live preview and key; audited |
 | `GET /api/v1/tree/{id}` | viewer | `?generations=1..12&direction=ancestors\|descendants`; returns a de-duplicated `people` + `links` graph (incl. couples, co-parents and partners) and a nested `root` |
 | `GET/POST /api/v1/media` · `GET/PUT/DELETE /media/{id}` · `GET /media/{id}/file` | viewer/editor | multipart upload |
 | `GET /api/v1/audit` | viewer | `?entityType=&entityId=&personId=&userId=&before=&limit=` |
@@ -246,9 +246,14 @@ Tree view pipeline (`web/src/features/tree/graph.ts`, unit-tested):
    positions are shifted to React Flow's top-left anchor. A generation spans two Dagre
    ranks (person → junction → person), so `ranksep = (rankSpacing − junction) / 2`, and
    single-parent links use `minlen: 2` so every generation lines up on one row.
-   Lines use the custom `family` edge: routing from the template; partner lines
-   (partner → couple junction) are rose and patterned (solid/dashed/dotted; ended
-   partnerships faint and dotted), parent-child lines grey (non-biological dashed).
+   Lines use the custom `family` edge with routing from the template. Every line is
+   classified — **partner** (partner → couple junction), **ended** (divorced/separated
+   partners), **biological** (parent subtype biological or unknown) or **step**
+   (step, adopted, foster, guardian) — and `lineAppearance(layout, category)` gives
+   its stroke colour, dash pattern and opacity. The tree's **Key** (next to
+   Generations; a toggle on narrower screens) is built from the same function via
+   `legendItems`, so it always matches the lines. Half-siblings need no line type of
+   their own: they hang from different parent junctions.
    `assignTracks` gives lines whose horizontal runs would overlap in the same band
    different heights, so two families' lines never share a run.
 5. React Flow renders `PersonNode` / `UnionNode` (module-level `nodeTypes`) and fits

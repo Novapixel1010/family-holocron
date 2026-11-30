@@ -19,10 +19,13 @@ func getTreeLayout(ctx context.Context, q querier) (*store.TreeLayout, error) {
 	var updated int64
 	var uid sql.NullInt64
 	var uname, udisplay sql.NullString
-	err := q.QueryRowContext(ctx, `SELECT t.node_spacing, t.rank_spacing, t.edge_style, t.partner_line_style, t.stroke_width,
+	err := q.QueryRowContext(ctx, `SELECT t.node_spacing, t.rank_spacing, t.edge_style, t.stroke_width,
+		t.partner_color, t.partner_line_style, t.biological_color, t.biological_line_style, t.step_color, t.step_line_style,
 		t.updated_at, u.id, u.username, u.display_name
 		FROM tree_layout_settings t LEFT JOIN user u ON u.id = t.updated_by_user_id WHERE t.id = 1`).
-		Scan(&l.NodeSpacing, &l.RankSpacing, &l.EdgeStyle, &l.PartnerLineStyle, &l.StrokeWidth, &updated, &uid, &uname, &udisplay)
+		Scan(&l.NodeSpacing, &l.RankSpacing, &l.EdgeStyle, &l.StrokeWidth,
+			&l.PartnerColor, &l.PartnerLineStyle, &l.BiologicalColor, &l.BiologicalLineStyle, &l.StepColor, &l.StepLineStyle,
+			&updated, &uid, &uname, &udisplay)
 	if errors.Is(err, sql.ErrNoRows) {
 		return &l, nil // never stored: the defaults apply
 	}
@@ -56,12 +59,17 @@ func (d *DB) SetTreeLayout(ctx context.Context, actor store.Actor, l store.TreeL
 			return err
 		}
 		if _, err := t.ExecContext(ctx, `INSERT INTO tree_layout_settings
-			(id, node_spacing, rank_spacing, edge_style, partner_line_style, stroke_width, updated_by_user_id, updated_at)
-			VALUES (1, ?, ?, ?, ?, ?, ?, ?)
+			(id, node_spacing, rank_spacing, edge_style, stroke_width, partner_color, partner_line_style,
+			 biological_color, biological_line_style, step_color, step_line_style, updated_by_user_id, updated_at)
+			VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(id) DO UPDATE SET node_spacing = excluded.node_spacing, rank_spacing = excluded.rank_spacing,
-				edge_style = excluded.edge_style, partner_line_style = excluded.partner_line_style, stroke_width = excluded.stroke_width,
+				edge_style = excluded.edge_style, stroke_width = excluded.stroke_width,
+				partner_color = excluded.partner_color, partner_line_style = excluded.partner_line_style,
+				biological_color = excluded.biological_color, biological_line_style = excluded.biological_line_style,
+				step_color = excluded.step_color, step_line_style = excluded.step_line_style,
 				updated_by_user_id = excluded.updated_by_user_id, updated_at = excluded.updated_at`,
-			l.NodeSpacing, l.RankSpacing, l.EdgeStyle, l.PartnerLineStyle, l.StrokeWidth, nullID(actor.UserID), now()); err != nil {
+			l.NodeSpacing, l.RankSpacing, l.EdgeStyle, l.StrokeWidth, l.PartnerColor, l.PartnerLineStyle,
+			l.BiologicalColor, l.BiologicalLineStyle, l.StepColor, l.StepLineStyle, nullID(actor.UserID), now()); err != nil {
 			return err
 		}
 		if out, err = getTreeLayout(ctx, t); err != nil {

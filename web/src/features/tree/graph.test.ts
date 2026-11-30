@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GraphLink, GraphPerson, GraphRole } from "@/api/types";
-import { buildFlow, dagreSpacing, DEFAULT_TREE_LAYOUT, familyUnits, mergeGraph, overlaps, personKey, visibleGraph, PERSON_H, PERSON_W, UNION_SIZE, type TreeGraph } from "./graph";
+import { buildFlow, dagreSpacing, DEFAULT_TREE_LAYOUT, legendItems, lineAppearance, familyUnits, mergeGraph, overlaps, personKey, visibleGraph, PERSON_H, PERSON_W, UNION_SIZE, type TreeGraph } from "./graph";
 
 const person = (id: number, generation: number, role: GraphRole = "ancestor", hasMore = false): GraphPerson => ({
   id, name: `P${id}`, givenName: `P${id}`, middleName: "", surname: "", sex: "U", birthDate: "", deathDate: "", birthYear: 0, deathYear: 0,
@@ -123,8 +123,11 @@ describe("parent kinds", () => {
     const flow = buildFlow(visibleGraph(g, 1, "ancestors", new Set()), 1, "ancestors");
     const adopted = flow.edges.find((e) => e.source === personKey(3) && e.target === personKey(1))!;
     const birth = flow.edges.find((e) => e.source === personKey(2) && e.target === personKey(1))!;
-    expect(adopted.className).toBe("holocron-edge-dashed");
-    expect(birth.className).toBeUndefined();
+    expect(adopted.className).toBe("holocron-edge-step");
+    expect(adopted.data?.category).toBe("step");
+    expect(birth.className).toBe("holocron-edge-biological");
+    expect(birth.style).toMatchObject({ stroke: DEFAULT_TREE_LAYOUT.biologicalColor });
+    expect(adopted.style).toMatchObject({ stroke: DEFAULT_TREE_LAYOUT.stepColor });
     // The divorced couple still gets its own (ended) junction.
     expect(flow.edges.filter((e) => e.className === "holocron-edge-partner holocron-edge-ended")).toHaveLength(2);
     expect(overlaps(flow.nodes)).toEqual([]);
@@ -177,9 +180,14 @@ describe("layout template", () => {
     const child = f.edges.filter((e) => e.data?.kind === "child");
     // 1+2, 3+5, 3+6: two partner lines each.
     expect(partner).toHaveLength(6);
-    expect(partner.filter((e) => e.className === "holocron-edge-partner holocron-edge-dashed")).toHaveLength(4);
+    expect(partner.filter((e) => e.data?.category === "partner")).toHaveLength(4);
     expect(partner.filter((e) => e.className === "holocron-edge-partner holocron-edge-ended")).toHaveLength(2); // divorced
     expect(child.every((e) => !String(e.className ?? "").includes("partner"))).toBe(true);
+    // Every partner line carries the configured colour and the dashed pattern.
+    expect(partner.filter((e) => e.data?.category === "partner").every((e) => {
+      const st = e.style as { stroke: string; strokeDasharray?: string };
+      return st.stroke === DEFAULT_TREE_LAYOUT.partnerColor && !!st.strokeDasharray;
+    })).toBe(true);
     expect(child).toHaveLength(5);
   });
 
@@ -188,7 +196,7 @@ describe("layout template", () => {
     const f = buildFlow(visibleGraph(h, 1, "ancestors", new Set()), 1, "ancestors");
     const lines = f.edges.filter((e) => e.target.startsWith("u-"));
     expect(lines.map((e) => e.data?.kind)).toEqual(["parent", "parent"]);
-    expect(lines.every((e) => e.className === undefined)).toBe(true);
+    expect(lines.every((e) => e.data?.category === "biological")).toBe(true);
   });
 });
 
@@ -211,5 +219,37 @@ describe("line tracks", () => {
     // Each junction has one child straight below it: those runs don't overlap, so one track.
     const down = f.edges.filter((e) => e.data?.kind === "child");
     expect(down.every((e) => e.data!.tracks === 1 && e.data!.track === 0)).toBe(true);
+  });
+});
+
+describe("line colours and styles", () => {
+  const custom = { ...DEFAULT_TREE_LAYOUT, strokeWidth: 3, partnerColor: "#112233", partnerLineStyle: "dotted" as const,
+    biologicalColor: "#445566", biologicalLineStyle: "solid" as const, stepColor: "#778899", stepLineStyle: "dashed" as const };
+
+  it("maps each category to its colour and pattern", () => {
+    expect(lineAppearance(custom, "biological")).toEqual({ stroke: "#445566", strokeDasharray: undefined });
+    expect(lineAppearance(custom, "step")).toEqual({ stroke: "#778899", strokeDasharray: "11 9" });
+    expect(lineAppearance(custom, "partner")).toEqual({ stroke: "#112233", strokeDasharray: "0.1 9" });
+    expect(lineAppearance(custom, "ended")).toMatchObject({ stroke: "#112233", opacity: 0.6 });
+    // Step lines stand out from biological ones by default.
+    expect(lineAppearance(DEFAULT_TREE_LAYOUT, "step")).not.toEqual(lineAppearance(DEFAULT_TREE_LAYOUT, "biological"));
+  });
+
+  it("styles every edge from its category, and the legend uses the very same strokes", () => {
+    const g: TreeGraph = {
+      people: [person(1, 0, "root"), person(2, 0, "partner"), person(3, 1, "descendant"), person(4, 1, "descendant"), person(5, 1, "descendant"), person(6, 0, "partner")],
+      links: [spouse(1, 2), parent(1, 3), parent(2, 3), parent(1, 4, "step"), parent(2, 4, "step"), parent(1, 5), parent(6, 5, "adopted"), spouse(1, 6, "separated")],
+    };
+    const f = buildFlow(visibleGraph(g, 1, "descendants", new Set()), 1, "descendants", custom);
+    const legend = new Map(legendItems(custom).map((i) => [i.category, i.appearance]));
+    for (const e of f.edges) {
+      const want = legend.get(e.data!.category)!;
+      expect(e.style).toMatchObject({ stroke: want.stroke, strokeDasharray: want.strokeDasharray, strokeWidth: 3 });
+    }
+    const cats = (child: number) => f.edges.filter((e) => e.target === personKey(child)).map((e) => e.data!.category).sort();
+    expect(cats(3)).toEqual(["biological"]); // through the couple junction
+    expect(cats(4)).toEqual(["step"]); // both step parents: junction line is step
+    expect(cats(5)).toEqual(["biological", "step"]); // birth + adoptive parent: separate lines
+    expect(legendItems(custom).map((i) => i.label)).toEqual(["Biological", "Step", "Partner", "Ended"]);
   });
 });

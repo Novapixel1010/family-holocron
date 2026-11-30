@@ -9,14 +9,63 @@
 // side by side in Dagre (which cannot pin two nodes to the same rank directly).
 import dagre from "@dagrejs/dagre";
 import type { Edge, Node } from "@xyflow/react";
-import type { GraphLink, GraphPerson, TreeDirection, TreeLayout } from "@/api/types";
+import type { GraphLink, GraphPerson, LineStyle, TreeDirection, TreeLayout } from "@/api/types";
 
 export const PERSON_W = 232;
 export const PERSON_H = 92;
 export const UNION_SIZE = 14;
 
 /** Layout used until the shared template loads (mirrors the server defaults). */
-export const DEFAULT_TREE_LAYOUT: TreeLayout = { nodeSpacing: 80, rankSpacing: 120, edgeStyle: "smoothstep", partnerLineStyle: "solid", strokeWidth: 2 };
+export const DEFAULT_TREE_LAYOUT: TreeLayout = {
+  nodeSpacing: 80, rankSpacing: 120, edgeStyle: "smoothstep", strokeWidth: 2,
+  partnerColor: "#f43f5e", partnerLineStyle: "solid",
+  biologicalColor: "#a8a29e", biologicalLineStyle: "solid",
+  stepColor: "#d97706", stepLineStyle: "dashed",
+};
+
+/** How a line is classified for colour and pattern. */
+export type LineCategory = "partner" | "ended" | "biological" | "step";
+
+/** Parent–child subtypes drawn as step / non-biological lines (anything but biological or unknown). */
+export const NON_BIOLOGICAL_SUBTYPES = ["step", "adopted", "foster", "guardian"];
+
+export interface LineAppearance {
+  stroke: string;
+  strokeDasharray?: string;
+  opacity?: number;
+}
+
+const dash = (style: LineStyle, w: number): string | undefined =>
+  style === "dashed" ? `${3 * w + 2} ${2 * w + 3}` : style === "dotted" ? `0.1 ${2 * w + 3}` : undefined;
+
+/** The exact stroke for a line category: used by tree edges and the legend alike. */
+export function lineAppearance(l: TreeLayout, c: LineCategory): LineAppearance {
+  const w = l.strokeWidth;
+  switch (c) {
+    case "partner": return { stroke: l.partnerColor, strokeDasharray: dash(l.partnerLineStyle, w) };
+    // Ended partnerships (divorced, separated): the partner colour, faded and dotted.
+    case "ended": return { stroke: l.partnerColor, strokeDasharray: dash("dotted", w), opacity: 0.6 };
+    case "biological": return { stroke: l.biologicalColor, strokeDasharray: dash(l.biologicalLineStyle, w) };
+    case "step": return { stroke: l.stepColor, strokeDasharray: dash(l.stepLineStyle, w) };
+  }
+}
+
+export interface LegendItem {
+  category: LineCategory;
+  label: string;
+  description: string;
+  appearance: LineAppearance;
+}
+
+/** Legend rows derived from the active layout (so the key always matches the lines). */
+export function legendItems(l: TreeLayout): LegendItem[] {
+  return [
+    { category: "biological", label: "Biological", description: "Biological parent and child", appearance: lineAppearance(l, "biological") },
+    { category: "step", label: "Step", description: "Step, adopted, foster or guardian parent and child", appearance: lineAppearance(l, "step") },
+    { category: "partner", label: "Partner", description: "Spouse or partner", appearance: lineAppearance(l, "partner") },
+    { category: "ended", label: "Ended", description: "Divorced or separated partners", appearance: lineAppearance(l, "ended") },
+  ];
+}
 
 /**
  * Dagre spacing for a layout template. A generation spans two Dagre ranks (person →
@@ -123,6 +172,8 @@ export interface UnionNodeData extends Record<string, unknown> {
   couple: boolean; // backed by a spouse/partner relationship
   subtype: string; // spouse subtype when couple
   parents: number[];
+  /** Colour of the lines meeting here (the partner colour for couples). */
+  color: string;
 }
 
 export type PersonFlowNode = Node<PersonNodeData, "person">;
@@ -140,6 +191,8 @@ export interface FlowEdgeData extends Record<string, unknown> {
   /** partner: a partner's line into their couple junction; parent: a parent into a
    *  shared-parents junction (no partnership recorded); child: down to a child. */
   kind: "parent" | "child" | "partner";
+  /** Colour/pattern class (see lineAppearance). */
+  category: LineCategory;
 }
 
 export interface FlowResult {
@@ -157,6 +210,10 @@ interface Unit {
 }
 
 const NON_BIO = (s: string) => s !== "biological" && s !== "unknown" && s !== "";
+const lineClass: Record<LineCategory, string> = {
+  partner: "holocron-edge-partner", ended: "holocron-edge-partner holocron-edge-ended",
+  biological: "holocron-edge-biological", step: "holocron-edge-step",
+};
 const ENDED = ["divorced", "separated"];
 
 /** Groups parent links into family units keyed by the child's full parent set, and adds couples. */
@@ -243,7 +300,8 @@ export function buildFlow(g: VisibleGraph, rootId: number, direction: TreeDirect
     nodes.push({
       id: u.key, type: "union", width: UNION_SIZE, height: UNION_SIZE,
       position: { x: pos.x - UNION_SIZE / 2, y: pos.y - UNION_SIZE / 2 },
-      data: { couple: !!u.spouse, subtype: u.spouse?.subtype ?? "", parents: u.parents },
+      data: { couple: !!u.spouse, subtype: u.spouse?.subtype ?? "", parents: u.parents,
+        color: u.spouse ? layout.partnerColor : u.children.length > 0 && u.children.every((c) => c.subtypes.every(NON_BIO)) ? layout.stepColor : layout.biologicalColor },
       draggable: false, selectable: false, connectable: false, focusable: false,
     });
   }
@@ -253,32 +311,37 @@ export function buildFlow(g: VisibleGraph, rootId: number, direction: TreeDirect
   // runs from a bottom handle into a top handle. Partner lines are coloured and
   // patterned apart from parent-child lines so the two never read as one branch.
   const edges: Edge<FlowEdgeData>[] = [];
-  const base = { type: "family", focusable: false, selectable: false, style: { strokeWidth: layout.strokeWidth } } as const;
+  const base = { type: "family", focusable: false, selectable: false } as const;
+  const line = (category: LineCategory) => {
+    const { stroke, strokeDasharray, opacity } = lineAppearance(layout, category);
+    return { className: lineClass[category], style: { stroke, strokeDasharray, opacity, strokeWidth: layout.strokeWidth } };
+  };
   const route = { routing: layout.edgeStyle, track: 0, tracks: 1 } as const;
-  const partnerClass = (ended: boolean) => `holocron-edge-partner holocron-edge-${ended ? "ended" : layout.partnerLineStyle}`;
   for (const d of direct) {
-    const dashed = NON_BIO(d.rel.subtype);
+    const category: LineCategory = NON_BIO(d.rel.subtype) ? "step" : "biological";
     edges.push({
-      ...base, id: `rel-${d.rel.id}`, source: personKey(d.parent), target: personKey(d.child), sourceHandle: "bottom", targetHandle: "top",
-      data: { ...route, relationshipIds: [d.rel.id], kind: "child" }, className: dashed ? "holocron-edge-dashed" : undefined,
+      ...base, ...line(category), id: `rel-${d.rel.id}`, source: personKey(d.parent), target: personKey(d.child), sourceHandle: "bottom", targetHandle: "top",
+      data: { ...route, relationshipIds: [d.rel.id], kind: "child", category },
     });
   }
   for (const u of units) {
     const ended = !!u.spouse && ENDED.includes(u.spouse.subtype);
+    // Children reached through this junction share one kind of parent link (mixed kinds get direct edges).
+    const unitCategory: LineCategory = u.children.length > 0 && u.children.every((c) => c.subtypes.every(NON_BIO)) ? "step" : "biological";
     for (const p of u.parents) {
       // Parents who share children but have no recorded partnership keep a plain parent line.
       const partner = !!u.spouse || u.children.length === 0;
+      const category: LineCategory = partner ? (ended ? "ended" : "partner") : unitCategory;
       edges.push({
-        ...base, id: `${u.key}-from-${p}`, source: personKey(p), target: u.key, sourceHandle: "bottom", targetHandle: "top",
-        data: { ...route, relationshipIds: u.spouse ? [u.spouse.id] : [], kind: partner ? "partner" : "parent" },
-        className: partner ? partnerClass(ended) : undefined,
+        ...base, ...line(category), id: `${u.key}-from-${p}`, source: personKey(p), target: u.key, sourceHandle: "bottom", targetHandle: "top",
+        data: { ...route, relationshipIds: u.spouse ? [u.spouse.id] : [], kind: partner ? "partner" : "parent", category },
       });
     }
     for (const c of u.children) {
-      const dashed = c.subtypes.every(NON_BIO);
+      const category: LineCategory = c.subtypes.every(NON_BIO) ? "step" : "biological";
       edges.push({
-        ...base, id: `${u.key}-to-${c.id}`, source: u.key, target: personKey(c.id), sourceHandle: "bottom", targetHandle: "top",
-        data: { ...route, relationshipIds: c.relIds, kind: "child" }, className: dashed ? "holocron-edge-dashed" : undefined,
+        ...base, ...line(category), id: `${u.key}-to-${c.id}`, source: u.key, target: personKey(c.id), sourceHandle: "bottom", targetHandle: "top",
+        data: { ...route, relationshipIds: c.relIds, kind: "child", category },
       });
     }
   }

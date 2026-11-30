@@ -658,4 +658,13 @@ func TestTreeLayoutDefaultsWhenMissing(t *testing.T) {
 	if _, err := db.db.ExecContext(ctx, `UPDATE tree_layout_settings SET stroke_width = 9`); err == nil {
 		t.Fatal("out-of-range stroke accepted")
 	}
+	for _, q := range []string{
+		`UPDATE tree_layout_settings SET step_color = 'purple'`,
+		`UPDATE tree_layout_settings SET partner_color = '#12345g'`,
+		`UPDATE tree_layout_settings SET biological_line_style = 'wavy'`,
+	} {
+		if _, err := db.db.ExecContext(ctx, q); err == nil {
+			t.Fatalf("accepted: %s", q)
+		}
+	}
 }

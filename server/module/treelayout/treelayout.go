@@ -23,13 +23,24 @@ type Response struct {
 	Defaults store.TreeLayout `json:"defaults"`
 }
 
-// Input is the body of PUT /admin/tree-layout.
+// Input is the body of PUT /admin/tree-layout. Omitted fields keep their current value.
 type Input struct {
-	NodeSpacing      int    `json:"nodeSpacing" minimum:"20" maximum:"300" example:"80"`
-	RankSpacing      int    `json:"rankSpacing" minimum:"60" maximum:"400" example:"120"`
-	EdgeStyle        string `json:"edgeStyle" enums:"step,smoothstep,straight"`
-	PartnerLineStyle string `json:"partnerLineStyle" enums:"solid,dashed,dotted"`
-	StrokeWidth      int    `json:"strokeWidth" minimum:"1" maximum:"6" example:"2"`
+	NodeSpacing         *int    `json:"nodeSpacing" minimum:"20" maximum:"300" example:"80"`
+	RankSpacing         *int    `json:"rankSpacing" minimum:"60" maximum:"400" example:"120"`
+	EdgeStyle           *string `json:"edgeStyle" enums:"step,smoothstep,straight"`
+	StrokeWidth         *int    `json:"strokeWidth" minimum:"1" maximum:"6" example:"2"`
+	PartnerColor        *string `json:"partnerColor" example:"#f43f5e"`
+	PartnerLineStyle    *string `json:"partnerLineStyle" enums:"solid,dashed,dotted"`
+	BiologicalColor     *string `json:"biologicalColor" example:"#a8a29e"`
+	BiologicalLineStyle *string `json:"biologicalLineStyle" enums:"solid,dashed,dotted"`
+	StepColor           *string `json:"stepColor" example:"#d97706"`
+	StepLineStyle       *string `json:"stepLineStyle" enums:"solid,dashed,dotted"`
+}
+
+func set[T any](dst *T, v *T) {
+	if v != nil {
+		*dst = *v
+	}
 }
 
 func respond(w http.ResponseWriter, l *store.TreeLayout) error {
@@ -37,7 +48,7 @@ func respond(w http.ResponseWriter, l *store.TreeLayout) error {
 }
 
 // @Summary		Get the family tree layout
-// @Description	The layout template every user's family tree is drawn with: spacing, line routing, partner-line style and thickness, plus the built-in defaults. Requires any signed-in user (viewer or above).
+// @Description	The layout template every user's family tree is drawn with: spacing, line routing and thickness, and the colour and pattern of partner, biological and step/non-biological lines, plus the built-in defaults. Requires any signed-in user (viewer or above).
 // @Tags			Tree
 // @Produce		json
 // @Success		200	{object}	treelayout.Response
@@ -54,11 +65,11 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) error {
 }
 
 // @Summary		Update the family tree layout
-// @Description	Saves the layout template for every user. Send the defaults to restore them. Requires the admin role.
+// @Description	Saves the layout template for every user. Omitted fields keep their current value; send the defaults to restore them. Requires the admin role.
 // @Tags			Tree
 // @Accept			json
 // @Produce		json
-// @Param			body	body	treelayout.Input	true	"The full layout"
+// @Param			body	body	treelayout.Input	true	"Fields to change"
 // @Success		200	{object}	treelayout.Response
 // @Failure		400	{object}	apiutil.ErrorResponse	"Malformed request"
 // @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
@@ -71,10 +82,22 @@ func (m *Module) put(w http.ResponseWriter, r *http.Request) error {
 	if err := apiutil.Decode(r, &in); err != nil {
 		return err
 	}
-	l, err := m.Store.SetTreeLayout(r.Context(), apiutil.ActorFrom(r.Context()), store.TreeLayout{
-		NodeSpacing: in.NodeSpacing, RankSpacing: in.RankSpacing, EdgeStyle: in.EdgeStyle,
-		PartnerLineStyle: in.PartnerLineStyle, StrokeWidth: in.StrokeWidth,
-	})
+	cur, err := m.Store.GetTreeLayout(r.Context())
+	if err != nil {
+		return err
+	}
+	next := *cur
+	set(&next.NodeSpacing, in.NodeSpacing)
+	set(&next.RankSpacing, in.RankSpacing)
+	set(&next.EdgeStyle, in.EdgeStyle)
+	set(&next.StrokeWidth, in.StrokeWidth)
+	set(&next.PartnerColor, in.PartnerColor)
+	set(&next.PartnerLineStyle, in.PartnerLineStyle)
+	set(&next.BiologicalColor, in.BiologicalColor)
+	set(&next.BiologicalLineStyle, in.BiologicalLineStyle)
+	set(&next.StepColor, in.StepColor)
+	set(&next.StepLineStyle, in.StepLineStyle)
+	l, err := m.Store.SetTreeLayout(r.Context(), apiutil.ActorFrom(r.Context()), next)
 	if err != nil {
 		return err
 	}

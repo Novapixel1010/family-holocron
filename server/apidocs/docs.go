@@ -32,7 +32,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Saves the layout template for every user. Send the defaults to restore them. Requires the admin role.",
+                "description": "Saves the layout template for every user. Omitted fields keep their current value; send the defaults to restore them. Requires the admin role.",
                 "consumes": [
                     "application/json"
                 ],
@@ -45,7 +45,7 @@ const docTemplate = `{
                 "summary": "Update the family tree layout",
                 "parameters": [
                     {
-                        "description": "The full layout",
+                        "description": "Fields to change",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -4363,7 +4363,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The layout template every user's family tree is drawn with: spacing, line routing, partner-line style and thickness, plus the built-in defaults. Requires any signed-in user (viewer or above).",
+                "description": "The layout template every user's family tree is drawn with: spacing, line routing and thickness, and the colour and pattern of partner, biological and step/non-biological lines, plus the built-in defaults. Requires any signed-in user (viewer or above).",
                 "produces": [
                     "application/json"
                 ],
@@ -5961,6 +5961,19 @@ const docTemplate = `{
         "store.TreeLayout": {
             "type": "object",
             "properties": {
+                "biologicalColor": {
+                    "description": "Biological parent–child lines (subtype biological or unknown).",
+                    "type": "string",
+                    "example": "#a8a29e"
+                },
+                "biologicalLineStyle": {
+                    "type": "string",
+                    "enum": [
+                        "solid",
+                        "dashed",
+                        "dotted"
+                    ]
+                },
                 "edgeStyle": {
                     "description": "EdgeStyle is how lines are routed: orthogonal steps, rounded steps, or straight.",
                     "type": "string",
@@ -5977,8 +5990,12 @@ const docTemplate = `{
                     "minimum": 20,
                     "example": 80
                 },
+                "partnerColor": {
+                    "description": "Partner / spouse lines (a partner into their couple junction). Ended partnerships\n(divorced, separated) use the partner colour, faded and dotted.",
+                    "type": "string",
+                    "example": "#f43f5e"
+                },
                 "partnerLineStyle": {
-                    "description": "PartnerLineStyle sets the pattern of partner/marriage lines, which are also coloured\ndifferently from parent-child lines.",
                     "type": "string",
                     "enum": [
                         "solid",
@@ -5992,6 +6009,19 @@ const docTemplate = `{
                     "maximum": 400,
                     "minimum": 60,
                     "example": 120
+                },
+                "stepColor": {
+                    "description": "Step and other non-biological parent–child lines (step, adopted, foster, guardian).",
+                    "type": "string",
+                    "example": "#d97706"
+                },
+                "stepLineStyle": {
+                    "type": "string",
+                    "enum": [
+                        "solid",
+                        "dashed",
+                        "dotted"
+                    ]
                 },
                 "strokeWidth": {
                     "description": "StrokeWidth is the line thickness in pixels.",
@@ -6578,6 +6608,18 @@ const docTemplate = `{
         "treelayout.Input": {
             "type": "object",
             "properties": {
+                "biologicalColor": {
+                    "type": "string",
+                    "example": "#a8a29e"
+                },
+                "biologicalLineStyle": {
+                    "type": "string",
+                    "enum": [
+                        "solid",
+                        "dashed",
+                        "dotted"
+                    ]
+                },
                 "edgeStyle": {
                     "type": "string",
                     "enum": [
@@ -6591,6 +6633,10 @@ const docTemplate = `{
                     "maximum": 300,
                     "minimum": 20,
                     "example": 80
+                },
+                "partnerColor": {
+                    "type": "string",
+                    "example": "#f43f5e"
                 },
                 "partnerLineStyle": {
                     "type": "string",
@@ -6606,6 +6652,18 @@ const docTemplate = `{
                     "minimum": 60,
                     "example": 120
                 },
+                "stepColor": {
+                    "type": "string",
+                    "example": "#d97706"
+                },
+                "stepLineStyle": {
+                    "type": "string",
+                    "enum": [
+                        "solid",
+                        "dashed",
+                        "dotted"
+                    ]
+                },
                 "strokeWidth": {
                     "type": "integer",
                     "maximum": 6,
@@ -6617,6 +6675,19 @@ const docTemplate = `{
         "treelayout.Response": {
             "type": "object",
             "properties": {
+                "biologicalColor": {
+                    "description": "Biological parent–child lines (subtype biological or unknown).",
+                    "type": "string",
+                    "example": "#a8a29e"
+                },
+                "biologicalLineStyle": {
+                    "type": "string",
+                    "enum": [
+                        "solid",
+                        "dashed",
+                        "dotted"
+                    ]
+                },
                 "defaults": {
                     "$ref": "#/definitions/store.TreeLayout"
                 },
@@ -6636,8 +6707,12 @@ const docTemplate = `{
                     "minimum": 20,
                     "example": 80
                 },
+                "partnerColor": {
+                    "description": "Partner / spouse lines (a partner into their couple junction). Ended partnerships\n(divorced, separated) use the partner colour, faded and dotted.",
+                    "type": "string",
+                    "example": "#f43f5e"
+                },
                 "partnerLineStyle": {
-                    "description": "PartnerLineStyle sets the pattern of partner/marriage lines, which are also coloured\ndifferently from parent-child lines.",
                     "type": "string",
                     "enum": [
                         "solid",
@@ -6651,6 +6726,19 @@ const docTemplate = `{
                     "maximum": 400,
                     "minimum": 60,
                     "example": 120
+                },
+                "stepColor": {
+                    "description": "Step and other non-biological parent–child lines (step, adopted, foster, guardian).",
+                    "type": "string",
+                    "example": "#d97706"
+                },
+                "stepLineStyle": {
+                    "type": "string",
+                    "enum": [
+                        "solid",
+                        "dashed",
+                        "dotted"
+                    ]
                 },
                 "strokeWidth": {
                     "description": "StrokeWidth is the line thickness in pixels.",

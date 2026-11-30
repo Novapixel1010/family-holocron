@@ -19,6 +19,7 @@ import { useToast } from "@/components/ui/Toast";
 import { formatVitalDate, vitalRange } from "@/lib/dates";
 import { buildFlow, DEFAULT_TREE_LAYOUT, mergeGraph, visibleGraph, type FlowResult, type PersonNodeData, type TreeGraph } from "./graph";
 import { FamilyEdge } from "./FamilyEdge";
+import { TreeLegend } from "./TreeLegend";
 import { PersonNode } from "./PersonNode";
 import { TreeActionsContext, useTreeActions, type TreeActions } from "./TreeContext";
 import { UnionNode } from "./UnionNode";
@@ -172,6 +173,7 @@ function TreeView({ rootId }: { rootId: number }) {
             {[1, 2, 3, 4, 5, 6, 7, 8].map((g) => <option key={g} value={g}>{g}</option>)}
           </select>
         </div>
+        <TreeLegend layout={layout ?? DEFAULT_TREE_LAYOUT} />
         {tree.isFetching && <Spinner className="mb-2 h-5 w-5 text-stone-400" />}
       </div>
       {/* isolate: React Flow's internal z-indexes stay inside the canvas's own stacking context. */}

@@ -346,10 +346,19 @@ export interface TreeLayout {
   /** Vertical gap between generations (card edge to card edge), px. */
   rankSpacing: number;
   edgeStyle: "step" | "smoothstep" | "straight";
-  partnerLineStyle: "solid" | "dashed" | "dotted";
   /** Line thickness, px. */
   strokeWidth: number;
+  /** Colours are #rrggbb. */
+  partnerColor: string;
+  partnerLineStyle: LineStyle;
+  biologicalColor: string;
+  biologicalLineStyle: LineStyle;
+  /** Step and other non-biological parent–child links (step, adopted, foster, guardian). */
+  stepColor: string;
+  stepLineStyle: LineStyle;
 }
+
+export type LineStyle = "solid" | "dashed" | "dotted";
 
 export interface TreeLayoutResponse extends TreeLayout {
   updatedAt?: string;

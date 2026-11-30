@@ -106,3 +106,63 @@ func TestTreeLayoutTemplate(t *testing.T) {
 		t.Fatalf("after restore: %+v", l)
 	}
 }
+
+func TestTreeLayoutLineColorsAndStyles(t *testing.T) {
+	e := newEnv(t)
+	admin := setupAdmin(t, e)
+	type lines struct {
+		NodeSpacing         int    `json:"nodeSpacing"`
+		PartnerColor        string `json:"partnerColor"`
+		PartnerLineStyle    string `json:"partnerLineStyle"`
+		BiologicalColor     string `json:"biologicalColor"`
+		BiologicalLineStyle string `json:"biologicalLineStyle"`
+		StepColor           string `json:"stepColor"`
+		StepLineStyle       string `json:"stepLineStyle"`
+		Defaults            *lines `json:"defaults"`
+	}
+	var l lines
+	admin.must("GET", "/api/v1/tree-layout", nil, &l, 200)
+	if l.PartnerColor != "#f43f5e" || l.BiologicalColor != "#a8a29e" || l.BiologicalLineStyle != "solid" || l.StepColor != "#d97706" || l.StepLineStyle != "dashed" {
+		t.Fatalf("line defaults: %+v", l)
+	}
+	if l.StepColor == l.BiologicalColor || l.StepLineStyle == l.BiologicalLineStyle {
+		t.Fatal("step lines must stand out from biological ones by default")
+	}
+	// Partial update: only the given fields change; colours are normalised to lowercase.
+	admin.must("PUT", "/api/v1/admin/tree-layout", map[string]any{"stepColor": "#7C3AED", "stepLineStyle": "dotted", "biologicalColor": " #334155 "}, &l, 200)
+	if l.StepColor != "#7c3aed" || l.StepLineStyle != "dotted" || l.BiologicalColor != "#334155" || l.PartnerColor != "#f43f5e" || l.NodeSpacing != 80 {
+		t.Fatalf("partial update: %+v", l)
+	}
+	for field, bad := range map[string]any{"partnerColor": "red", "biologicalColor": "#12345", "stepColor": "#gggggg", "biologicalLineStyle": "wavy", "stepLineStyle": ""} {
+		var raw json.RawMessage
+		if code := admin.do("PUT", "/api/v1/admin/tree-layout", map[string]any{field: bad}, &raw); code != 422 {
+			t.Fatalf("%s=%v: %d %s", field, bad, code, raw)
+		}
+		var env struct {
+			Error struct {
+				Fields map[string]string `json:"fields"`
+			} `json:"error"`
+		}
+		json.Unmarshal(raw, &env)
+		if env.Error.Fields[field] == "" {
+			t.Fatalf("%s not flagged: %s", field, raw)
+		}
+	}
+	// Backups carry the colours.
+	code, archive, _ := admin.raw("/api/v1/backups/download")
+	if code != 200 {
+		t.Fatalf("backup: %d", code)
+	}
+	admin.must("PUT", "/api/v1/admin/tree-layout", map[string]any{"stepColor": "#000000"}, nil, 200)
+	var info struct {
+		Name string `json:"name"`
+	}
+	if code := admin.upload("/api/v1/backups/upload", "file", "c.tar.gz", archive, nil, &info); code != 201 {
+		t.Fatalf("upload: %d", code)
+	}
+	admin.must("POST", "/api/v1/backups/"+info.Name+"/restore", map[string]string{"confirm": "RESTORE"}, nil, 200)
+	admin.must("GET", "/api/v1/tree-layout", nil, &l, 200)
+	if l.StepColor != "#7c3aed" || l.StepLineStyle != "dotted" {
+		t.Fatalf("after restore: %+v", l)
+	}
+}
