@@ -52,6 +52,9 @@ type Driver interface {
 	GetPerson(ctx context.Context, id int64) (*Person, error)
 	ListPersons(ctx context.Context, find FindPerson) ([]*Person, int, error)
 	UpdatePerson(ctx context.Context, actor Actor, id int64, in PersonInput) (*Person, error)
+	// SetPortrait sets (mediaID != nil) or clears a person's profile photo. The media
+	// item must be an image; it is also linked to the person if it wasn't already.
+	SetPortrait(ctx context.Context, actor Actor, personID int64, mediaID *int64) (*Person, error)
 	DeletePerson(ctx context.Context, actor Actor, id int64) error
 
 	// Relationships.

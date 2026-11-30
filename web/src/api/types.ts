@@ -163,6 +163,14 @@ export interface Media extends Attribution {
   description: string;
   takenDate: string;
   personIds: number[];
+  /** Linked people, sorted by name. */
+  people: MediaPerson[];
+}
+
+export interface MediaPerson {
+  id: number;
+  uid: string;
+  name: string;
 }
 
 export interface MediaInput {

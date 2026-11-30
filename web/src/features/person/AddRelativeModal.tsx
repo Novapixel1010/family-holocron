@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { ApiError } from "@/api/client";
 import { useCreatePerson, useCreateRelationship, useFamily } from "@/api/hooks";
 import type { Person, RelationshipInput } from "@/api/types";
@@ -57,13 +57,9 @@ export function AddRelativeModal({ person, kind, onClose, initialMode = "existin
   // A child may also belong to one of this person's partners.
   const family = useFamily(person.id);
   const partners = kind === "child" ? (family.data?.spouses ?? []).map((s) => s.person) : [];
-  const [otherParent, setOtherParent] = useState<string | null>(null); // null until the user or the default picks
-  useEffect(() => {
-    if (kind === "child" && otherParent === null && family.data) {
-      // Preselect the only partner; with several, the user chooses.
-      setOtherParent(family.data.spouses.length === 1 ? String(family.data.spouses[0].person.id) : NO_OTHER_PARENT);
-    }
-  }, [kind, otherParent, family.data]);
+  // null until the user picks; meanwhile the only partner is the default (with several, the user chooses).
+  const [chosenOtherParent, setOtherParent] = useState<string | null>(null);
+  const otherParent = chosenOtherParent ?? (partners.length === 1 ? String(partners[0].id) : NO_OTHER_PARENT);
   const otherParentPerson = partners.find((p) => String(p.id) === otherParent) ?? null;
 
   // A link that already exists (409) is fine: retries after a partial failure must not fail.
@@ -156,7 +152,7 @@ export function AddRelativeModal({ person, kind, onClose, initialMode = "existin
         <Select label="Relationship" value={subtype} onChange={(e) => setSubtype(e.target.value)}
           options={(kind === "spouse" ? SPOUSE_SUBTYPES : PARENT_SUBTYPES).map((s) => ({ value: s, label: titleCase(s) }))} />
         {kind === "child" && partners.length > 0 && (
-          <Select label="Other parent" value={otherParent ?? NO_OTHER_PARENT} onChange={(e) => setOtherParent(e.target.value)}
+          <Select label="Other parent" value={otherParent} onChange={(e) => setOtherParent(e.target.value)}
             hint={`Also link the child to one of ${anchorName}’s partners.`}
             options={[...partners.map((p) => ({ value: String(p.id), label: personName(p) })), { value: NO_OTHER_PARENT, label: "No other parent / not recorded" }]} />
         )}

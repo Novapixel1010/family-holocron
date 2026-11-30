@@ -62,7 +62,9 @@ func inline(mt string) bool {
 // @Tags			Media
 // @Produce		json
 // @Param			personId	query	int	false	"Only media linked to this person"
-// @Param			q	query	string	false	"Text search"
+// @Param			q	query	string	false	"Search title, file name, description and linked people's names"
+// @Param			uid	query	string	false	"Exact unique ID (uid)"
+// @Param			type	query	string	false	"Only this kind of file"	Enums(image)
 // @Param			limit	query	int	false	"Page size (1–500)"	default(60)
 // @Param			offset	query	int	false	"Offset"	default(0)
 // @Success		200	{object}	media.MediaPage
@@ -77,8 +79,9 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	items, total, err := m.Store.ListMedia(r.Context(), store.FindMedia{
-		PersonID: pid, Query: r.URL.Query().Get("q"),
-		Limit: apiutil.QueryInt(r, "limit", 60, 1, 500), Offset: apiutil.QueryInt(r, "offset", 0, 0, 1<<30),
+		PersonID: pid, Query: r.URL.Query().Get("q"), UID: strings.TrimSpace(r.URL.Query().Get("uid")),
+		Images: r.URL.Query().Get("type") == "image",
+		Limit:  apiutil.QueryInt(r, "limit", 60, 1, 500), Offset: apiutil.QueryInt(r, "offset", 0, 0, 1<<30),
 	})
 	if err != nil {
 		return err

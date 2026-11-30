@@ -592,3 +592,43 @@ func TestMigrationTurnsOtherSexIntoUnknown(t *testing.T) {
 		t.Fatal("the store must reject X")
 	}
 }
+
+func TestUIDsAreRequiredUniqueAndPermanent(t *testing.T) {
+	db, _ := newTestDB(t)
+	ctx := context.Background()
+	p, err := db.CreatePerson(ctx, store.SystemActor, store.PersonInput{GivenName: "Ada"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := db.CreateMedia(ctx, store.SystemActor, &store.Media{StoragePath: "a/b.png", MimeType: "image/png", Title: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`UPDATE person SET uid = 'changed' WHERE id = ?`,
+		`UPDATE media SET uid = 'changed' WHERE id = ?`,
+	} {
+		id := p.ID
+		if strings.Contains(q, "media") {
+			id = m.ID
+		}
+		if _, err := db.db.ExecContext(ctx, q, id); err == nil || !strings.Contains(err.Error(), "cannot change") {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	for _, q := range []string{
+		`INSERT INTO person (uid, given_name, created_at, updated_at) VALUES ('  ', 'Empty', 0, 0)`,
+		`INSERT INTO media (uid, storage_path, created_at, updated_at) VALUES ('', 'c/d.png', 0, 0)`,
+	} {
+		if _, err := db.db.ExecContext(ctx, q); err == nil || !strings.Contains(err.Error(), "uid is required") {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if _, err := db.db.ExecContext(ctx, `INSERT INTO person (uid, given_name, created_at, updated_at) VALUES (?, 'Dup', 0, 0)`, p.UID); err == nil {
+		t.Fatal("duplicate person uid accepted")
+	}
+	// Updating other columns still works (the trigger only fires on a uid change).
+	if _, err := db.UpdatePerson(ctx, store.SystemActor, p.ID, store.PersonInput{GivenName: "Ada", Surname: "L"}); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -79,7 +79,7 @@ Every mutation writes an `audit_log` row **in the same transaction**.
 | `user` | `username` (unique, nocase), `display_name`, `email`, `password_hash` (bcrypt; empty = no local password, reserved for identity-provider accounts), `must_change_password` (temporary password; a CHECK allows it only with a local password), `role` (`admin`/`editor`/`viewer`), `status` |
 | `session` | `token_hash` (sha256 of cookie token), `user_id`, `expires_at`, `last_seen_at` |
 | `user_access_tokens` | personal access tokens: `user_id` (cascade), `description`, `token_hash` (unique sha256 hex; the plaintext is never stored), `expires_at` (NULL = never), `last_used_at`, `created_at` (migration `0004`) |
-| `person` | `uid` (stable external id), `given_name`, `middle_name` (optional, migration `0006`; shown in full on profiles and as initials on tree cards), `surname`, `nickname`, `sex` (`M`/`F`/`U` only — the API answers anything else with `400 invalid_sex`; migration `0005` turned the former `X` into `U`), `birth_date`/`birth_sort`/`birth_place`, `death_date`/`death_sort`/`death_place`, `deceased` (the form's Living/Deceased **Status**: Living saves `deceased=false` with no death date or place; Deceased keeps the death date optional), **`about`** (Markdown biography), `portrait_media_id`, attribution |
+| `person` | `uid` (stable external id — see *Unique IDs* below), `given_name`, `middle_name` (optional, migration `0006`; shown in full on profiles and as initials on tree cards), `surname`, `nickname`, `sex` (`M`/`F`/`U` only — the API answers anything else with `400 invalid_sex`; migration `0005` turned the former `X` into `U`), `birth_date`/`birth_sort`/`birth_place`, `death_date`/`death_sort`/`death_place`, `deceased` (the form's Living/Deceased **Status**: Living saves `deceased=false` with no death date or place; Deceased keeps the death date optional), **`about`** (Markdown biography), `portrait_media_id`, attribution |
 | `relationship` | `type` (`parent`/`spouse`), `person1_id`, `person2_id` (parent→child; spouses normalised low→high), `subtype` (biological/adopted/step/foster · married/partner/divorced/separated), `start_date`, `end_date`, `notes`, attribution; unique `(type, person1_id, person2_id)` |
 | `event` | `type` (marriage, residence, baptism, …, `custom`, `family`, `historical`), `title`, `date`/`sort_date`, `place`, `description` (Markdown), `relationship_id`, attribution |
 | `event_participant` | `(event_id, person_id, role)` — many people per event |
@@ -130,7 +130,8 @@ Access levels: **public**, **viewer** (any signed-in user), **editor**, **admin*
 | `GET /api/v1/identity-providers` · `GET /auth/oauth/callback` | public | **reserved** for OIDC/OAuth2: an empty list and `501` until identity providers exist, so adding SSO changes no existing URL |
 | `GET/POST /api/v1/user/access-tokens` · `DELETE /user/access-tokens/{id}` | viewer | the caller's own personal access tokens; `POST {description, expiresInDays}` (`null` = never) returns the plaintext `token` once; creating needs a browser session (a token can't mint tokens) |
 | `GET/POST /api/v1/users` · `PATCH /users/{id}` | admin | user management |
-| `GET/POST /api/v1/persons` · `GET/PUT/DELETE /persons/{id}` | viewer/editor | `?q=&limit=&offset=&sort=` |
+| `GET/POST /api/v1/persons` · `GET/PUT/DELETE /persons/{id}` | viewer/editor | `?q=&uid=&limit=&offset=&sort=` |
+| `PUT /api/v1/persons/{id}/portrait` | editor | `{mediaId}` sets the profile photo (an image; links it), `null` removes it |
 | `GET /api/v1/persons/{id}/family` | viewer | parents, spouses, children, siblings |
 | `GET/POST /api/v1/relationships` · `PUT/DELETE /relationships/{id}` | viewer/editor | cycle prevention for parent links |
 | `GET/POST /api/v1/persons/{id}/notes` · `PUT/DELETE /notes/{id}` | viewer/editor | |
@@ -157,6 +158,22 @@ shared router refuses every non-public route except `GET /auth/me`,
 `POST /auth/change-password` and `POST /auth/signout` with
 `403 {"error":{"code":"password_change_required"}}`, and the SPA shows only the
 Change Temporary Password screen.
+
+**Unique IDs.** Every person and media item has an integer `id` (used by all foreign
+keys, `ON DELETE CASCADE` for links such as `media_person`, relationships, notes,
+event participants and the Research Tasks join tables; `ON DELETE SET NULL` for
+`person.portrait_media_id`) and a globally unique `uid`: 24 random hex digits
+(96 bits) generated server-side, `NOT NULL UNIQUE`, returned in every response and
+searchable with `?uid=` on `GET /persons` and `GET /media`. Migration `0007` adds
+triggers so a uid can never be empty or change; a client-supplied person uid must
+match `[A-Za-z0-9._:-]{1,64}`, and GEDCOM imports always get fresh ones. Backups copy
+the rows as they are, so ids, uids, links and profile photos survive a restore.
+
+**Profile photos.** `PUT /persons/{id}/portrait {mediaId|null}` sets or removes a
+person's photo: the media must be an image, and picking it also links the person to
+it. Deleting a media item first clears it as anyone's photo, with a "Profile photo
+removed (the file was deleted)" audit entry per person. Media responses include the
+linked people (`people: [{id, uid, name}]`), shown as "Linked to …" under each title.
 
 **API documentation.** Handlers carry [swag](https://github.com/swaggo/swag)
 annotations (`@Summary`, `@Param`, `@Success`, `@Failure`, `@Security BearerAuth`,

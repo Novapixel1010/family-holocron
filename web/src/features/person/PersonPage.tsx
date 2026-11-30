@@ -5,7 +5,6 @@ import { useAuth } from "@/app/auth";
 import { PageContainer } from "@/app/Layout";
 import { NotFoundPage } from "@/app/NotFoundPage";
 import { Attribution } from "@/components/ui/Attribution";
-import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/Modal";
 import { Badge, Tabs } from "@/components/ui/Page";
@@ -13,6 +12,7 @@ import { InlineError, QueryBoundary } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { usePluginSlots } from "@/plugins/usePluginSlots";
 import { formatVitalDate } from "@/lib/dates";
+import { ProfilePhoto } from "./ProfilePhoto";
 import { lifespan, personName, SEX_LABEL, vitalStatus } from "@/lib/format";
 
 export function PersonPage() {
@@ -48,7 +48,7 @@ function Profile({ person: p, tab }: { person: NonNullable<ReturnType<typeof use
   return (
     <>
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start">
-        <Avatar name={name} sex={p.sex} mediaId={p.portraitMediaId} size={96} />
+        <ProfilePhoto person={p} canEdit={canEdit} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="font-serif text-3xl font-semibold tracking-tight">{name}</h1>

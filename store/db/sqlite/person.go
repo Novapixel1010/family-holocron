@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -99,6 +100,10 @@ func (d *DB) ListPersons(ctx context.Context, f store.FindPerson) ([]*store.Pers
 		ph, a := inClause(f.IDs)
 		where = append(where, "p.id IN ("+ph+")")
 		args = append(args, a...)
+	}
+	if f.UID != "" {
+		where = append(where, "p.uid = ?")
+		args = append(args, f.UID)
 	}
 	if q := strings.TrimSpace(f.Query); q != "" {
 		for _, term := range strings.Fields(q) {
@@ -435,4 +440,83 @@ func (d *DB) DeleteRelationship(ctx context.Context, actor store.Actor, id int64
 			EntityLabel: fmt.Sprintf("%s %s %s", n1, map[string]string{"parent": "→ parent of", "spouse": "&"}[r.Type], n2),
 			PersonIDs:   []int64{r.Person1ID, r.Person2ID}, Changes: store.Diff(r, nil)})
 	})
+}
+
+// SetPortrait implements store.Driver.
+func (d *DB) SetPortrait(ctx context.Context, actor store.Actor, personID int64, mediaID *int64) (*store.Person, error) {
+	var p *store.Person
+	err := d.withTx(ctx, func(t *tx) error {
+		before, err := t.getPerson(ctx, personID)
+		if err != nil {
+			return err
+		}
+		if mediaID != nil {
+			m, err := t.getMedia(ctx, *mediaID)
+			if errors.Is(err, store.ErrNotFound) {
+				return store.Invalid("mediaId", "no such media item")
+			}
+			if err != nil {
+				return err
+			}
+			if !m.IsImage() {
+				return store.Invalid("mediaId", "only an image can be a profile photo")
+			}
+			// Picking a photo for someone also links them to it.
+			if _, err := t.ExecContext(ctx, `INSERT OR IGNORE INTO media_person (media_id, person_id) VALUES (?, ?)`, *mediaID, personID); err != nil {
+				return err
+			}
+		}
+		if (before.PortraitMediaID == nil && mediaID == nil) || (before.PortraitMediaID != nil && mediaID != nil && *before.PortraitMediaID == *mediaID) {
+			p = before
+			return nil
+		}
+		if _, err := t.ExecContext(ctx, `UPDATE person SET portrait_media_id = ?, updated_by_user_id = ?, updated_at = ? WHERE id = ?`,
+			nullIDPtr(mediaID), nullID(actor.UserID), now(), personID); err != nil {
+			return err
+		}
+		if p, err = t.getPerson(ctx, personID); err != nil {
+			return err
+		}
+		return t.audit(ctx, actor, store.AuditEntry{Action: store.ActionUpdate, EntityType: store.EntityPerson, EntityID: personID,
+			EntityLabel: p.DisplayName(), PersonIDs: []int64{personID},
+			Changes: map[string]store.FieldChange{"portraitMediaId": {From: before.PortraitMediaID, To: p.PortraitMediaID}}})
+	})
+	return p, err
+}
+
+// clearPortraits unsets mediaID as the profile photo of everyone using it.
+func (t *tx) clearPortraits(ctx context.Context, actor store.Actor, mediaID int64) error {
+	rows, err := t.QueryContext(ctx, `SELECT id FROM person WHERE portrait_media_id = ?`, mediaID)
+	if err != nil {
+		return err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if _, err := t.ExecContext(ctx, `UPDATE person SET portrait_media_id = NULL, updated_by_user_id = ?, updated_at = ? WHERE id = ?`,
+			nullID(actor.UserID), now(), id); err != nil {
+			return err
+		}
+		p, err := t.getPerson(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := t.audit(ctx, actor, store.AuditEntry{Action: store.ActionUpdate, EntityType: store.EntityPerson, EntityID: id,
+			EntityLabel: p.DisplayName(), PersonIDs: []int64{id}, Summary: "Profile photo removed (the file was deleted)",
+			Changes: map[string]store.FieldChange{"portraitMediaId": {From: mediaID, To: nil}}}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
