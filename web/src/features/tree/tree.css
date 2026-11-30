@@ -3,6 +3,7 @@
   --xy-background-color: #fafaf9;          /* stone-50 */
   --xy-background-pattern-color: #d6d3d1;  /* stone-300 */
   --xy-edge-stroke: #a8a29e;               /* stone-400 */
+  --holocron-partner-stroke: #f43f5e;      /* rose-500: partner/marriage lines */
   --xy-attribution-background-color: rgba(255, 255, 255, 0.6);
 }
 @media (prefers-color-scheme: dark) {
@@ -10,11 +11,16 @@
     --xy-background-color: #0c0a09;          /* stone-950 */
     --xy-background-pattern-color: #292524;  /* stone-800 */
     --xy-edge-stroke: #57534e;               /* stone-600 */
+    --holocron-partner-stroke: #fb7185;      /* rose-400 */
     --xy-attribution-background-color: rgba(12, 10, 9, 0.6);
   }
 }
 .holocron-flow .react-flow__node-person,
 .holocron-flow .react-flow__node-union { cursor: default; }
-.holocron-flow .react-flow__edge-path { stroke-width: 2; }
+/* Thickness comes from the layout template (inline style on each edge). */
+.holocron-flow .react-flow__edge-path { stroke-width: 2; stroke-linecap: round; }
+/* Partner/marriage lines (partner → couple junction) are rose; parent-child lines stay stone. */
+.holocron-flow .holocron-edge-partner .react-flow__edge-path { stroke: var(--holocron-partner-stroke); }
 .holocron-flow .holocron-edge-dashed .react-flow__edge-path { stroke-dasharray: 6 5; }
-.holocron-flow .holocron-edge-ended .react-flow__edge-path { stroke-dasharray: 2 5; }
+.holocron-flow .holocron-edge-dotted .react-flow__edge-path { stroke-dasharray: 0.5 5; }
+.holocron-flow .holocron-edge-ended .react-flow__edge-path { stroke-dasharray: 2 5; opacity: 0.7; }

@@ -9,11 +9,26 @@
 // side by side in Dagre (which cannot pin two nodes to the same rank directly).
 import dagre from "@dagrejs/dagre";
 import type { Edge, Node } from "@xyflow/react";
-import type { GraphLink, GraphPerson, TreeDirection } from "@/api/types";
+import type { GraphLink, GraphPerson, TreeDirection, TreeLayout } from "@/api/types";
 
 export const PERSON_W = 232;
 export const PERSON_H = 92;
 export const UNION_SIZE = 14;
+
+/** Layout used until the shared template loads (mirrors the server defaults). */
+export const DEFAULT_TREE_LAYOUT: TreeLayout = { nodeSpacing: 80, rankSpacing: 120, edgeStyle: "smoothstep", partnerLineStyle: "solid", strokeWidth: 2 };
+
+/**
+ * Dagre spacing for a layout template. A generation spans two Dagre ranks (person →
+ * union junction → person), so the generation gap is 2 × ranksep + the junction size.
+ */
+export function dagreSpacing(l: Pick<TreeLayout, "nodeSpacing" | "rankSpacing">) {
+  return {
+    nodesep: l.nodeSpacing,
+    ranksep: Math.max(8, Math.round((l.rankSpacing - UNION_SIZE) / 2)),
+    edgesep: Math.max(16, Math.round(l.nodeSpacing / 3)),
+  };
+}
 
 export interface TreeGraph {
   people: GraphPerson[];
@@ -116,6 +131,14 @@ export type FlowNode = PersonFlowNode | UnionFlowNode;
 
 export interface FlowEdgeData extends Record<string, unknown> {
   relationshipIds: number[];
+  /** Line routing from the layout template. */
+  routing: TreeLayout["edgeStyle"];
+  /** Horizontal-segment track: lines whose horizontal runs would overlap in the same
+   *  band get different tracks (track of tracks), so they never sit on top of each other. */
+  track: number;
+  tracks: number;
+  /** partner: a partner's line into their couple junction; parent: a parent into a
+   *  shared-parents junction (no partnership recorded); child: down to a child. */
   kind: "parent" | "child" | "partner";
 }
 
@@ -170,11 +193,11 @@ export function familyUnits(g: TreeGraph): { units: Unit[]; direct: { parent: nu
 }
 
 /** Builds React Flow nodes/edges positioned by Dagre (top-left anchored). */
-export function buildFlow(g: VisibleGraph, rootId: number, direction: TreeDirection): FlowResult {
+export function buildFlow(g: VisibleGraph, rootId: number, direction: TreeDirection, layout: TreeLayout = DEFAULT_TREE_LAYOUT): FlowResult {
   const { units, direct } = familyUnits(g);
   const dg = new dagre.graphlib.Graph();
   // rank 0 is the root: ancestors grow upward (BT), descendants downward (TB).
-  dg.setGraph({ rankdir: direction === "ancestors" ? "BT" : "TB", nodesep: 48, ranksep: 36, edgesep: 16, marginx: 24, marginy: 24 });
+  dg.setGraph({ rankdir: direction === "ancestors" ? "BT" : "TB", ...dagreSpacing(layout), marginx: 24, marginy: 24 });
   dg.setDefaultEdgeLabel(() => ({}));
   for (const p of g.people) dg.setNode(personKey(p.id), { width: PERSON_W, height: PERSON_H });
   for (const u of units) dg.setNode(u.key, { width: UNION_SIZE, height: UNION_SIZE });
@@ -183,7 +206,8 @@ export function buildFlow(g: VisibleGraph, rootId: number, direction: TreeDirect
   const outward = (parent: string, child: string) => (direction === "ancestors" ? [child, parent] : [parent, child]);
   for (const d of direct) {
     const [a, b] = outward(personKey(d.parent), personKey(d.child));
-    dg.setEdge(a, b, { weight: 2 });
+    // Two ranks, like children reached through a junction, so every generation lines up.
+    dg.setEdge(a, b, { weight: 2, minlen: 2 });
   }
   for (const u of units) {
     for (const p of u.parents) {
@@ -226,35 +250,79 @@ export function buildFlow(g: VisibleGraph, rootId: number, direction: TreeDirect
 
   // In both directions parents end up above their junction and children below it
   // (a childless couple's junction also sits below the partners), so every edge
-  // runs from a bottom handle into a top handle.
+  // runs from a bottom handle into a top handle. Partner lines are coloured and
+  // patterned apart from parent-child lines so the two never read as one branch.
   const edges: Edge<FlowEdgeData>[] = [];
-  const base = { type: "smoothstep", focusable: false, selectable: false } as const;
+  const base = { type: "family", focusable: false, selectable: false, style: { strokeWidth: layout.strokeWidth } } as const;
+  const route = { routing: layout.edgeStyle, track: 0, tracks: 1 } as const;
+  const partnerClass = (ended: boolean) => `holocron-edge-partner holocron-edge-${ended ? "ended" : layout.partnerLineStyle}`;
   for (const d of direct) {
     const dashed = NON_BIO(d.rel.subtype);
     edges.push({
       ...base, id: `rel-${d.rel.id}`, source: personKey(d.parent), target: personKey(d.child), sourceHandle: "bottom", targetHandle: "top",
-      data: { relationshipIds: [d.rel.id], kind: "child" }, className: dashed ? "holocron-edge-dashed" : undefined,
+      data: { ...route, relationshipIds: [d.rel.id], kind: "child" }, className: dashed ? "holocron-edge-dashed" : undefined,
     });
   }
   for (const u of units) {
     const ended = !!u.spouse && ENDED.includes(u.spouse.subtype);
     for (const p of u.parents) {
+      // Parents who share children but have no recorded partnership keep a plain parent line.
+      const partner = !!u.spouse || u.children.length === 0;
       edges.push({
         ...base, id: `${u.key}-from-${p}`, source: personKey(p), target: u.key, sourceHandle: "bottom", targetHandle: "top",
-        data: { relationshipIds: u.spouse ? [u.spouse.id] : [], kind: u.children.length ? "parent" : "partner" },
-        className: ended ? "holocron-edge-ended" : undefined,
+        data: { ...route, relationshipIds: u.spouse ? [u.spouse.id] : [], kind: partner ? "partner" : "parent" },
+        className: partner ? partnerClass(ended) : undefined,
       });
     }
     for (const c of u.children) {
       const dashed = c.subtypes.every(NON_BIO);
       edges.push({
         ...base, id: `${u.key}-to-${c.id}`, source: u.key, target: personKey(c.id), sourceHandle: "bottom", targetHandle: "top",
-        data: { relationshipIds: c.relIds, kind: "child" }, className: dashed ? "holocron-edge-dashed" : undefined,
+        data: { ...route, relationshipIds: c.relIds, kind: "child" }, className: dashed ? "holocron-edge-dashed" : undefined,
       });
     }
   }
+  assignTracks(edges, nodes);
   const gl = dg.graph();
   return { nodes, edges, width: gl.width ?? 0, height: gl.height ?? 0 };
+}
+
+/**
+ * Gives every edge a horizontal-segment track. Edges are grouped by the junction they
+ * feed (partner/parent lines) or the node they leave (child lines); groups in the same
+ * band whose horizontal spans overlap get different tracks (greedy interval colouring),
+ * so two families' lines never share a horizontal run.
+ */
+export function assignTracks(edges: Edge<FlowEdgeData>[], nodes: FlowNode[]): void {
+  const centre = new Map(nodes.map((n) => [n.id, { x: n.position.x + (n.width ?? 0) / 2, y: n.position.y, h: n.height ?? 0 }]));
+  type Group = { band: string; lo: number; hi: number; edges: Edge<FlowEdgeData>[]; track: number };
+  const groups = new Map<string, Group>();
+  for (const e of edges) {
+    const into = e.data!.kind !== "child"; // partner/parent lines converge on their junction
+    const key = into ? `in:${e.target}` : `out:${e.source}`;
+    const anchor = centre.get(into ? e.target : e.source)!;
+    const other = centre.get(into ? e.source : e.target)!;
+    // The band is the gap the horizontal runs live in: identified by the row below it.
+    const band = `${Math.round(into ? anchor.y : other.y)}`;
+    const g = groups.get(key) ?? { band, lo: anchor.x, hi: anchor.x, edges: [], track: 0 };
+    g.lo = Math.min(g.lo, other.x);
+    g.hi = Math.max(g.hi, other.x);
+    g.edges.push(e);
+    groups.set(key, g);
+  }
+  const bands = new Map<string, Group[]>();
+  for (const g of groups.values()) bands.set(g.band, [...(bands.get(g.band) ?? []), g]);
+  for (const list of bands.values()) {
+    list.sort((a, b) => a.lo - b.lo || a.hi - b.hi);
+    const ends: number[] = []; // right end of the last span on each track
+    for (const g of list) {
+      let t = ends.findIndex((end) => end < g.lo - 6);
+      if (t < 0) t = ends.length;
+      ends[t] = g.hi;
+      g.track = t;
+    }
+    for (const g of list) for (const e of g.edges) Object.assign(e.data!, { track: g.track, tracks: ends.length });
+  }
 }
 
 /** Axis-aligned overlap check between person cards (used by tests and as a dev guard). */

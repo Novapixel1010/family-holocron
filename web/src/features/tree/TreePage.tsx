@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Background, BackgroundVariant, Panel, ReactFlow, ReactFlowProvider, useReactFlow, useStore, useViewport, type NodeTypes } from "@xyflow/react";
+import { Background, BackgroundVariant, Panel, ReactFlow, ReactFlowProvider, useReactFlow, useStore, useViewport, type EdgeTypes, type NodeTypes } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import "./tree.css";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { fetchTree, usePerson, usePersons, useTree } from "@/api/hooks";
+import { fetchTree, usePerson, usePersons, useTree, useTreeLayout } from "@/api/hooks";
 import type { GraphPerson, TreeDirection } from "@/api/types";
 import { useAuth } from "@/app/auth";
 import { PageContainer } from "@/app/Layout";
@@ -17,7 +17,8 @@ import { PersonPicker } from "@/components/ui/PersonPicker";
 import { EmptyState, ErrorState, errorMessage, LoadingState, Spinner } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { formatVitalDate, vitalRange } from "@/lib/dates";
-import { buildFlow, mergeGraph, visibleGraph, type FlowResult, type PersonNodeData, type TreeGraph } from "./graph";
+import { buildFlow, DEFAULT_TREE_LAYOUT, mergeGraph, visibleGraph, type FlowResult, type PersonNodeData, type TreeGraph } from "./graph";
+import { FamilyEdge } from "./FamilyEdge";
 import { PersonNode } from "./PersonNode";
 import { TreeActionsContext, useTreeActions, type TreeActions } from "./TreeContext";
 import { UnionNode } from "./UnionNode";
@@ -26,6 +27,7 @@ import { personName } from "@/lib/format";
 
 // Defined once at module level so React Flow never remounts nodes on pan/zoom.
 const nodeTypes: NodeTypes = { person: PersonNode, union: UnionNode };
+const edgeTypes: EdgeTypes = { family: FamilyEdge };
 
 export function TreePage() {
   const id = Number(useParams().id) || undefined;
@@ -63,6 +65,9 @@ function TreeView({ rootId }: { rootId: number }) {
   const direction: TreeDirection = params.get("direction") === "descendants" ? "descendants" : "ancestors";
   const generations = Math.min(8, Math.max(1, Number(params.get("generations")) || 4));
   const tree = useTree(rootId, direction, generations);
+  // The admin-set layout template; until it loads (or if it fails) the defaults apply.
+  const layoutQuery = useTreeLayout();
+  const layout = layoutQuery.data ?? (layoutQuery.isError ? DEFAULT_TREE_LAYOUT : null);
   const rootPerson = usePerson(rootId);
   const toast = useToast();
   const { canEdit } = useAuth();
@@ -88,10 +93,11 @@ function TreeView({ rootId }: { rootId: number }) {
   // While a new root is loading, react-query shows the previous tree; key layout to the data actually shown.
   const shownRoot = tree.data?.root.person.id ?? rootId;
   const flow = useMemo<FlowResult | null>(
-    () => (graph && tree.data ? buildFlow(visibleGraph(graph, shownRoot, tree.data.direction, collapsed), shownRoot, tree.data.direction) : null),
-    [graph, collapsed, shownRoot, tree.data],
+    () => (graph && tree.data && layout ? buildFlow(visibleGraph(graph, shownRoot, tree.data.direction, collapsed), shownRoot, tree.data.direction, layout) : null),
+    [graph, collapsed, shownRoot, tree.data, layout],
   );
-  const fitKey = viewKey;
+  // Refit when the view changes, or when an admin changes the layout template.
+  const fitKey = layout ? `${viewKey}|${layout.nodeSpacing}-${layout.rankSpacing}` : viewKey;
 
   const setParam = (k: string, v: string) => setParams((p) => { const n = new URLSearchParams(p); n.set(k, v); return n; }, { replace: true });
 
@@ -170,7 +176,7 @@ function TreeView({ rootId }: { rootId: number }) {
       </div>
       {/* isolate: React Flow's internal z-indexes stay inside the canvas's own stacking context. */}
       <div className="relative isolate min-h-0 flex-1">
-        {tree.isPending ? (
+        {tree.isPending || !layout ? (
           <LoadingState label="Growing the tree…" className="h-full" />
         ) : tree.isError ? (
           <div className="p-6"><ErrorState error={tree.error} onRetry={() => tree.refetch()} title="Couldn't load the tree" /></div>
@@ -253,6 +259,7 @@ function TreeFlow({ flow, fitKey }: { flow: FlowResult; fitKey: string }) {
         nodes={flow.nodes}
         edges={flow.edges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         colorMode="system"
         minZoom={0.1}
         maxZoom={2.5}

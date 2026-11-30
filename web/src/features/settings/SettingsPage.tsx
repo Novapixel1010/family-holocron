@@ -12,6 +12,7 @@ import { BioTemplatesSection } from "./sections/BioTemplatesSection";
 import { GeneralSection } from "./sections/GeneralSection";
 import { ImportExportSection } from "./sections/ImportExportSection";
 import { PluginsSection } from "./sections/PluginsSection";
+import { TreeLayoutSection } from "./sections/TreeLayoutSection";
 import { UsersSection } from "./sections/UsersSection";
 
 interface Section {
@@ -26,6 +27,7 @@ const core: Section[] = [
   { id: "general", label: "General", adminOnly: true, component: GeneralSection },
   { id: "users", label: "Users", adminOnly: true, component: UsersSection },
   { id: "bio-templates", label: "Bio templates", adminOnly: true, component: BioTemplatesSection },
+  { id: "tree-layout", label: "Tree layout", adminOnly: true, component: TreeLayoutSection },
   { id: "backup", label: "Backup & restore", adminOnly: true, component: BackupSection },
   { id: "import-export", label: "Import & export", component: ImportExportSection },
   { id: "activity", label: "Activity log", component: ActivitySection },

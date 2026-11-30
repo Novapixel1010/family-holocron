@@ -338,3 +338,21 @@ export interface BioTemplateInput {
 export interface BioTemplate extends BioTemplateInput, Attribution {
   id: number;
 }
+
+/** The family tree layout template shared by every user (admin-editable). */
+export interface TreeLayout {
+  /** Horizontal gap between cards, px. */
+  nodeSpacing: number;
+  /** Vertical gap between generations (card edge to card edge), px. */
+  rankSpacing: number;
+  edgeStyle: "step" | "smoothstep" | "straight";
+  partnerLineStyle: "solid" | "dashed" | "dotted";
+  /** Line thickness, px. */
+  strokeWidth: number;
+}
+
+export interface TreeLayoutResponse extends TreeLayout {
+  updatedAt?: string;
+  updatedBy?: UserRef;
+  defaults: TreeLayout;
+}

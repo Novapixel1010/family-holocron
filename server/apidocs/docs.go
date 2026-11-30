@@ -25,6 +25,69 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/v1/admin/tree-layout": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Saves the layout template for every user. Send the defaults to restore them. Requires the admin role.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Tree"
+                ],
+                "summary": "Update the family tree layout",
+                "parameters": [
+                    {
+                        "description": "The full layout",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/treelayout.Input"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/treelayout.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed request",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in, or the access token is invalid, revoked or expired",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed for your role, or a temporary password must be changed first",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "A value is out of range; see error.fields",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/audit": {
             "get": {
                 "security": [
@@ -4293,6 +4356,43 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/tree-layout": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The layout template every user's family tree is drawn with: spacing, line routing, partner-line style and thickness, plus the built-in defaults. Requires any signed-in user (viewer or above).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Tree"
+                ],
+                "summary": "Get the family tree layout",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/treelayout.Response"
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in, or the access token is invalid, revoked or expired",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed for your role, or a temporary password must be changed first",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/tree/{id}": {
             "get": {
                 "security": [
@@ -5858,6 +5958,57 @@ const docTemplate = `{
                 }
             }
         },
+        "store.TreeLayout": {
+            "type": "object",
+            "properties": {
+                "edgeStyle": {
+                    "description": "EdgeStyle is how lines are routed: orthogonal steps, rounded steps, or straight.",
+                    "type": "string",
+                    "enum": [
+                        "step",
+                        "smoothstep",
+                        "straight"
+                    ]
+                },
+                "nodeSpacing": {
+                    "description": "NodeSpacing is the horizontal gap between cards (Dagre nodesep).",
+                    "type": "integer",
+                    "maximum": 300,
+                    "minimum": 20,
+                    "example": 80
+                },
+                "partnerLineStyle": {
+                    "description": "PartnerLineStyle sets the pattern of partner/marriage lines, which are also coloured\ndifferently from parent-child lines.",
+                    "type": "string",
+                    "enum": [
+                        "solid",
+                        "dashed",
+                        "dotted"
+                    ]
+                },
+                "rankSpacing": {
+                    "description": "RankSpacing is the vertical gap between generations, card edge to card edge.",
+                    "type": "integer",
+                    "maximum": 400,
+                    "minimum": 60,
+                    "example": 120
+                },
+                "strokeWidth": {
+                    "description": "StrokeWidth is the line thickness in pixels.",
+                    "type": "integer",
+                    "maximum": 6,
+                    "minimum": 1,
+                    "example": 2
+                },
+                "updatedAt": {
+                    "description": "nil until an admin changes it",
+                    "type": "string"
+                },
+                "updatedBy": {
+                    "$ref": "#/definitions/store.UserRef"
+                }
+            }
+        },
         "store.User": {
             "type": "object",
             "properties": {
@@ -6421,6 +6572,99 @@ const docTemplate = `{
                 },
                 "surname": {
                     "type": "string"
+                }
+            }
+        },
+        "treelayout.Input": {
+            "type": "object",
+            "properties": {
+                "edgeStyle": {
+                    "type": "string",
+                    "enum": [
+                        "step",
+                        "smoothstep",
+                        "straight"
+                    ]
+                },
+                "nodeSpacing": {
+                    "type": "integer",
+                    "maximum": 300,
+                    "minimum": 20,
+                    "example": 80
+                },
+                "partnerLineStyle": {
+                    "type": "string",
+                    "enum": [
+                        "solid",
+                        "dashed",
+                        "dotted"
+                    ]
+                },
+                "rankSpacing": {
+                    "type": "integer",
+                    "maximum": 400,
+                    "minimum": 60,
+                    "example": 120
+                },
+                "strokeWidth": {
+                    "type": "integer",
+                    "maximum": 6,
+                    "minimum": 1,
+                    "example": 2
+                }
+            }
+        },
+        "treelayout.Response": {
+            "type": "object",
+            "properties": {
+                "defaults": {
+                    "$ref": "#/definitions/store.TreeLayout"
+                },
+                "edgeStyle": {
+                    "description": "EdgeStyle is how lines are routed: orthogonal steps, rounded steps, or straight.",
+                    "type": "string",
+                    "enum": [
+                        "step",
+                        "smoothstep",
+                        "straight"
+                    ]
+                },
+                "nodeSpacing": {
+                    "description": "NodeSpacing is the horizontal gap between cards (Dagre nodesep).",
+                    "type": "integer",
+                    "maximum": 300,
+                    "minimum": 20,
+                    "example": 80
+                },
+                "partnerLineStyle": {
+                    "description": "PartnerLineStyle sets the pattern of partner/marriage lines, which are also coloured\ndifferently from parent-child lines.",
+                    "type": "string",
+                    "enum": [
+                        "solid",
+                        "dashed",
+                        "dotted"
+                    ]
+                },
+                "rankSpacing": {
+                    "description": "RankSpacing is the vertical gap between generations, card edge to card edge.",
+                    "type": "integer",
+                    "maximum": 400,
+                    "minimum": 60,
+                    "example": 120
+                },
+                "strokeWidth": {
+                    "description": "StrokeWidth is the line thickness in pixels.",
+                    "type": "integer",
+                    "maximum": 6,
+                    "minimum": 1,
+                    "example": 2
+                },
+                "updatedAt": {
+                    "description": "nil until an admin changes it",
+                    "type": "string"
+                },
+                "updatedBy": {
+                    "$ref": "#/definitions/store.UserRef"
                 }
             }
         }

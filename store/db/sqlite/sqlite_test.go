@@ -632,3 +632,30 @@ func TestUIDsAreRequiredUniqueAndPermanent(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestTreeLayoutDefaultsWhenMissing(t *testing.T) {
+	db, _ := newTestDB(t)
+	ctx := context.Background()
+	if _, err := db.db.ExecContext(ctx, `DELETE FROM tree_layout_settings`); err != nil {
+		t.Fatal(err)
+	}
+	l, err := db.GetTreeLayout(ctx)
+	if err != nil || *l != store.DefaultTreeLayout() {
+		t.Fatalf("missing row should read as defaults: %v %+v", err, l)
+	}
+	if err := db.EnsureTreeLayout(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	db.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tree_layout_settings`).Scan(&n)
+	if n != 1 {
+		t.Fatalf("ensure: %d rows", n)
+	}
+	// The table holds exactly one row and enforces ranges itself too.
+	if _, err := db.db.ExecContext(ctx, `INSERT INTO tree_layout_settings (id) VALUES (2)`); err == nil {
+		t.Fatal("second row accepted")
+	}
+	if _, err := db.db.ExecContext(ctx, `UPDATE tree_layout_settings SET stroke_width = 9`); err == nil {
+		t.Fatal("out-of-range stroke accepted")
+	}
+}
