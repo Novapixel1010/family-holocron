@@ -3,7 +3,7 @@ import { api, qs } from "./client";
 import type {
   AccessToken, AuditPage, BackupInfo, BioTemplate, BioTemplateInput, CreatedAccessToken, EventInput, Family, HolocronEvent, ImportResult, Media, MediaInput, Note, Page, Person,
   PersonInput, PluginInfo, Relationship, RelationshipInput, RestoreResult, Stats, Status, TimelineResponse,
-  TreeDirection, TreeResponse, User,
+  TreeDirection, TreeLayout, TreeLayoutResponse, TreeResponse, User,
 } from "./types";
 
 // ---- status & auth ---------------------------------------------------------------
@@ -121,6 +121,21 @@ export const useTimeline = (f: TimelineFilter) =>
   });
 
 // ---- tree ------------------------------------------------------------------------
+
+/** The shared family tree layout template. */
+export const useTreeLayout = () =>
+  useQuery({ queryKey: ["tree-layout"], queryFn: () => api.get<TreeLayoutResponse>("/api/v1/tree-layout"), staleTime: 60_000 });
+
+export function useUpdateTreeLayout() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (l: TreeLayout) => api.put<TreeLayoutResponse>("/api/v1/admin/tree-layout", l),
+    onSuccess: (data) => {
+      qc.setQueryData(["tree-layout"], data);
+      qc.invalidateQueries({ queryKey: ["audit"] });
+    },
+  });
+}
 
 export const useTree = (id: number | undefined, direction: TreeDirection, generations: number) =>
   useQuery({

@@ -23,6 +23,7 @@ import (
 	"github.com/novapixel1010/family-holocron/server/module/system"
 	"github.com/novapixel1010/family-holocron/server/module/timeline"
 	"github.com/novapixel1010/family-holocron/server/module/tree"
+	"github.com/novapixel1010/family-holocron/server/module/treelayout"
 	"github.com/novapixel1010/family-holocron/store"
 )
 
@@ -54,6 +55,9 @@ func New(ctx context.Context, o Options) (*Server, error) {
 	if err := o.Store.SeedBioTemplates(ctx); err != nil {
 		return nil, err
 	}
+	if err := o.Store.EnsureTreeLayout(ctx); err != nil {
+		return nil, err
+	}
 	mux := http.NewServeMux()
 	rt := apiutil.NewRouter(mux, o.Logger)
 	for _, route := range auth.PasswordChangeRoutes {
@@ -73,6 +77,9 @@ func New(ctx context.Context, o Options) (*Server, error) {
 			if err := o.Store.SeedBioTemplates(ctx); err != nil {
 				o.Logger.Error("seed bio templates after restore", "err", err)
 			}
+			if err := o.Store.EnsureTreeLayout(ctx); err != nil {
+				o.Logger.Error("ensure tree layout after restore", "err", err)
+			}
 		},
 	}
 	modules := []interface{ Register(*apiutil.Router) }{
@@ -86,6 +93,7 @@ func New(ctx context.Context, o Options) (*Server, error) {
 		&exchange.Module{Store: o.Store, MaxUploadBytes: p.MaxUploadBytes},
 		&audit.Module{Store: o.Store},
 		&biotemplate.Module{Store: o.Store},
+		&treelayout.Module{Store: o.Store},
 	}
 	for _, m := range modules {
 		m.Register(rt)

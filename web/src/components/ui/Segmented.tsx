@@ -5,7 +5,7 @@ import { useId, type ReactNode } from "react";
  * radio group for keyboards (arrow keys) and screen readers.
  */
 export function Segmented<T extends string>({
-  label, value, onChange, options, hint, name,
+  label, value, onChange, options, hint, name, hideLabel = false,
 }: {
   label: string;
   value: T;
@@ -13,12 +13,14 @@ export function Segmented<T extends string>({
   options: { value: T; label: string }[];
   hint?: ReactNode;
   name?: string;
+  /** Keep the legend for screen readers only. */
+  hideLabel?: boolean;
 }) {
   const gen = useId();
   const group = name ?? gen;
   return (
     <fieldset className="space-y-1">
-      <legend className="mb-1 block text-sm font-medium text-stone-700 dark:text-stone-300">{label}</legend>
+      <legend className={hideLabel ? "sr-only" : "mb-1 block text-sm font-medium text-stone-700 dark:text-stone-300"}>{label}</legend>
       <div className="inline-flex w-full rounded-lg bg-stone-100 p-1 ring-1 ring-inset ring-stone-200 dark:bg-stone-800 dark:ring-stone-700 sm:w-auto">
         {options.map((o) => {
           const checked = o.value === value;
