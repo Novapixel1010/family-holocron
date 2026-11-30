@@ -10,8 +10,9 @@ export const UnionNode = memo(function UnionNode({ data }: NodeProps<UnionFlowNo
   const ended = data.subtype === "divorced" || data.subtype === "separated";
   const label = data.couple ? titleCase(data.subtype || "partners") : "Shared parents";
   return (
-    <div title={label} aria-label={label} style={{ width: UNION_SIZE, height: UNION_SIZE }}
-      className={`rounded-full ${data.couple ? "bg-rose-400 dark:bg-rose-500" : "bg-stone-400 dark:bg-stone-500"} ${ended ? "!bg-transparent border-2 border-dashed border-rose-400" : "ring-2 ring-white dark:ring-stone-950"}`}>
+    <div title={label} aria-label={label}
+      style={{ width: UNION_SIZE, height: UNION_SIZE, ...(ended ? { borderColor: data.color } : { backgroundColor: data.color }) }}
+      className={`rounded-full ${ended ? "border-2 border-dashed bg-transparent" : "ring-2 ring-white dark:ring-stone-950"}`}>
       <Handle type="target" position={Position.Top} id="top" isConnectable={false} className={hiddenHandle} />
       <Handle type="source" position={Position.Bottom} id="bottom" isConnectable={false} className={hiddenHandle} />
     </div>

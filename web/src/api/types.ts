@@ -338,3 +338,30 @@ export interface BioTemplateInput {
 export interface BioTemplate extends BioTemplateInput, Attribution {
   id: number;
 }
+
+/** The family tree layout template shared by every user (admin-editable). */
+export interface TreeLayout {
+  /** Horizontal gap between cards, px. */
+  nodeSpacing: number;
+  /** Vertical gap between generations (card edge to card edge), px. */
+  rankSpacing: number;
+  edgeStyle: "step" | "smoothstep" | "straight";
+  /** Line thickness, px. */
+  strokeWidth: number;
+  /** Colours are #rrggbb. */
+  partnerColor: string;
+  partnerLineStyle: LineStyle;
+  biologicalColor: string;
+  biologicalLineStyle: LineStyle;
+  /** Step and other non-biological parent–child links (step, adopted, foster, guardian). */
+  stepColor: string;
+  stepLineStyle: LineStyle;
+}
+
+export type LineStyle = "solid" | "dashed" | "dotted";
+
+export interface TreeLayoutResponse extends TreeLayout {
+  updatedAt?: string;
+  updatedBy?: UserRef;
+  defaults: TreeLayout;
+}

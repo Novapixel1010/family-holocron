@@ -99,6 +99,12 @@ type Driver interface {
 	ListAudit(ctx context.Context, find FindAudit) ([]*AuditEntry, error)
 	RecordAudit(ctx context.Context, actor Actor, e AuditEntry) error
 
+	// Family tree layout template (one shared row; defaults when never changed).
+	GetTreeLayout(ctx context.Context) (*TreeLayout, error)
+	SetTreeLayout(ctx context.Context, actor Actor, l TreeLayout) (*TreeLayout, error)
+	// EnsureTreeLayout recreates the default row if it is missing (e.g. after a restore).
+	EnsureTreeLayout(ctx context.Context) error
+
 	// Settings and plugin storage.
 	GetSetting(ctx context.Context, name string) (string, bool, error)
 	SetSetting(ctx context.Context, actor Actor, name, value string) error

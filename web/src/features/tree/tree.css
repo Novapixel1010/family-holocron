@@ -15,6 +15,6 @@
 }
 .holocron-flow .react-flow__node-person,
 .holocron-flow .react-flow__node-union { cursor: default; }
-.holocron-flow .react-flow__edge-path { stroke-width: 2; }
-.holocron-flow .holocron-edge-dashed .react-flow__edge-path { stroke-dasharray: 6 5; }
-.holocron-flow .holocron-edge-ended .react-flow__edge-path { stroke-dasharray: 2 5; }
+/* Colour, pattern and thickness come from the layout template (inline style on each
+   edge, via lineAppearance); round caps turn the dotted pattern into dots. */
+.holocron-flow .react-flow__edge-path { stroke-width: 2; stroke-linecap: round; }

@@ -20,7 +20,8 @@ export const PersonNode = memo(function PersonNode({ data }: NodeProps<PersonFlo
   const canToggle = data.outward > 0 || p.hasMore;
   const loading = loadingId === p.id;
   const toggleLabel = p.hasMore && !isCollapsed ? `Load more generations for ${p.name}` : isCollapsed ? `Expand ${p.name}` : `Collapse ${p.name}`;
-  // The toggle sits on the edge that faces the next generation.
+  // The toggle sits on the edge that faces the next generation, off-centre so it never
+  // covers the lines, which enter and leave cards at their horizontal centre.
   const togglePos = direction === "ancestors" ? "-top-3" : "-bottom-3";
   // Top-right actions: "+" (editors) and center-here (not on the root); the name leaves room for them.
   const actionCount = (onQuickAdd ? 1 : 0) + (data.isRoot ? 0 : 1);
@@ -61,7 +62,7 @@ export const PersonNode = memo(function PersonNode({ data }: NodeProps<PersonFlo
       )}
       {canToggle && (
         <button type="button" onClick={(e) => { e.stopPropagation(); if (!loading) onToggle(p); }} aria-label={toggleLabel} title={toggleLabel} aria-busy={loading || undefined}
-          className={`nodrag nopan absolute left-1/2 ${togglePos} flex h-6 w-6 -translate-x-1/2 items-center justify-center rounded-full bg-white text-sm font-bold text-stone-600 ring-1 ring-stone-400 hover:ring-brand-500 dark:bg-stone-800 dark:text-stone-200 dark:ring-stone-500`}>
+          className={`nodrag nopan absolute left-4 ${togglePos} flex h-6 w-6 items-center justify-center rounded-full bg-white text-sm font-bold text-stone-600 ring-1 ring-stone-400 hover:ring-brand-500 dark:bg-stone-800 dark:text-stone-200 dark:ring-stone-500`}>
           {loading ? (
             <span className="h-3 w-3 animate-spin rounded-full border-2 border-brand-600 border-t-transparent" />
           ) : (p.hasMore && !isCollapsed) || isCollapsed ? "+" : "−"}
