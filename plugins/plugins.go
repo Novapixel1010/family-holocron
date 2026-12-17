@@ -10,6 +10,7 @@ import (
 	"github.com/novapixel1010/family-holocron/plugin"
 	"github.com/novapixel1010/family-holocron/plugins/stats"
 	"github.com/novapixel1010/family-holocron/plugins/task"
+	"github.com/novapixel1010/family-holocron/plugins/whcc"
 )
 
 // All returns every compiled-in plugin.
@@ -17,5 +18,6 @@ func All() []plugin.Plugin {
 	return []plugin.Plugin{
 		stats.New(),
 		task.New(),
+		whcc.New(),
 	}
 }

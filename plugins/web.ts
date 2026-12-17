@@ -3,3 +3,4 @@
 // the plugin as enabled.
 import "./stats/web";
 import "./task/web";
+import "./whcc/web";

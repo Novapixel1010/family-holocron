@@ -47,7 +47,8 @@ family-holocron/
 │   ├── plugins.go           # All(): the Go list of compiled-in plugins
 │   ├── web.ts               # the matching list of plugin web UIs
 │   ├── stats/               # Family statistics (Go + web/)
-│   └── task/                # Research Tasks: Go, migrations/, web/
+│   ├── task/                # Research Tasks: Go, migrations/, web/
+│   └── whcc/                # WHCC print albums: Go, whccapi/ client, migrations/, web/
 ├── web/                     # React + TS + Vite + Tailwind SPA
 │   └── src/
 │       ├── app/             # router, layout, providers
@@ -336,6 +337,46 @@ Every change (including claims, quick status changes and notes) is audited and
 appears in each linked person's History. UI: a "Research tasks" nav page whose
 cards have an inline status menu once claimed and a 💬 note count, a task detail
 view with a research-notes thread, and a "Tasks" tab on person profiles.
+
+### WHCC Albums (`plugins/whcc`)
+
+Off by default. `whccapi/` is the WHCC client: it is pinned to the test host
+(`https://apis-stage.whcc.com/api`, `WHCC-API-Version: 2026-10`) and refuses any other
+URL. It reads `WHCC_SANDBOX_API_KEY` from the environment or `.env` and stops for good
+on a missing key or a 401/403. It follows action links as returned and writes one
+notes line per call (method, path, status, IDs; never the key or a signing secret).
+`steps.go` holds the Quick Start steps, one function each; `bin/whcc-quickstart` runs them.
+
+Tables:
+
+- `plg_whcc_album`: title, size (`10x10|11x14_h|11x14_v|12x12|9x12_h|9x12_v`), `cover_template` (`.psd`), options, photo media ids, the WHCC `configured_product_id` (created once and never recreated, so the design survives), and `editor_state` (`not_started|in_editor|finished`) with a hashed, single-use editor return token.
+- `plg_whcc_order_prep` (WhccOrderPrep): `state` (`draft|prepared|submitted|failed`), quantity, recipient, shipping, catalog and pricing snapshots, validation, assets, the reserved `Idempotency-Key`, the submission id and status, orders, last event, error, and who prepared and submitted it.
+- `plg_whcc_order_block`: one row per user restricted from placing orders.
+- `plg_whcc_event`: received events, unique on (confirmation id, sequence, type).
+- `plg_whcc_subscription`: the subscription this server created, with the secret's SHA-256 only.
+
+Routes under `/api/v1/plugins/whcc/`:
+
+| Route | Notes |
+|---|---|
+| `GET /status` | config presence (never values), sizes, the caller's order permission |
+| `GET /catalog` | album sizes with Catalog Explorer prices and option fields (cached 15 min) |
+| `GET/POST /albums`, `GET/PUT/DELETE /albums/{id}` | the size is fixed once the WHCC item exists; delete is refused once an order was sent |
+| `POST /albums/{id}/editor-link` | returns WHCC's editor URL (a credential: not logged or stored) |
+| `GET /editor-return` | public; checks the one-time token, marks the design finished |
+| `GET/POST /albums/{id}/orders`, `PUT/DELETE /orders/{id}` | editing a sent order is refused |
+| `POST /orders/{id}/prepare` | item status, catalog price, WHCC calculate; `prepared` only when WHCC says it can be submitted |
+| `POST /orders/{id}/submit` | `{"confirm": true}` required; permission checked first (`403 order_placement_restricted` without calling WHCC); reuses the order's `Idempotency-Key` on retry; reads the submission once it settles |
+| `POST /orders/{id}/refresh` | re-reads the submission |
+| `GET /restrictions`, `PUT /restrictions/{userId}` | admin only; restricted users keep view and edit |
+| `POST /events` | public; verifies `WHCC-Signature` (HMAC-SHA256, 5-minute tolerance), deduplicates |
+| `GET/POST /subscription`, `POST /subscription/test` | admin; lists first and reuses a fitting subscription; never deletes |
+| `GET /photo/{token}` | public, signed and expiring link so WHCC can fetch album photos |
+
+Viewers, anonymous callers and restricted users can't place orders. The UI disables
+"Place order" for restricted users and explains why. Album, order and restriction
+changes are audited. UI: a "Print albums" page (`/x/whcc/albums`, `/x/whcc/albums/{id}`)
+and an admin-only **Settings → WHCC printing** section.
 
 A DNA plugin would add `plg_dna_*` tables (kits, matches, segments), expose
 `/api/v1/plugins/dna/...`, contribute a `person.tab` ("DNA") and a `nav`

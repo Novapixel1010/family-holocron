@@ -44,7 +44,10 @@ function PluginRoutes() {
   const slots = usePluginSlots();
   const loc = useLocation();
   if (slots.loading) return <LoadingState />;
-  const match = slots.nav.find((n) => loc.pathname === n.href || loc.pathname === `${n.href}/`);
+  // Exact match first; otherwise the longest nav path the URL lives under, so a
+  // plugin page can own sub-paths (e.g. /x/whcc/albums/12).
+  const match = slots.nav.find((n) => loc.pathname === n.href || loc.pathname === `${n.href}/`)
+    ?? [...slots.nav].sort((a, b) => b.href.length - a.href.length).find((n) => loc.pathname.startsWith(`${n.href}/`));
   if (!match) return <NotFoundPage />;
   const C = match.component;
   return <C />;

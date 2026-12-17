@@ -1,0 +1,151 @@
+import { useEffect, useState } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useAuth } from "@/app/auth";
+import { PageContainer } from "@/app/Layout";
+import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/Modal";
+import { Badge, Card, PageHeader } from "@/components/ui/Page";
+import { EmptyState, ErrorState, InlineError, LoadingState } from "@/components/ui/States";
+import { useToast } from "@/components/ui/Toast";
+import { formatDateTime } from "@/lib/dates";
+import { useAlbum, useAlbumMutations, useAlbums, useWhccStatus, type WhccStatus } from "./api";
+import { AlbumForm } from "./AlbumForm";
+import { EDITOR_STATE, sizeLabel } from "./model";
+import { OrdersPanel } from "./OrdersPanel";
+import { NotConfiguredNotice, Notice } from "./shared";
+
+const ROOT = "/x/whcc/albums";
+
+/** /x/whcc/albums lists albums; /x/whcc/albums/:id shows one. */
+export function AlbumsPage() {
+  const loc = useLocation();
+  const status = useWhccStatus();
+  const id = Number(loc.pathname.slice(ROOT.length).replace(/^\/|\/$/g, ""));
+  return (
+    <PageContainer>
+      {status.isPending ? <LoadingState /> : status.isError ? <ErrorState error={status.error} onRetry={() => status.refetch()} /> : id > 0 ? <AlbumDetail id={id} status={status.data} /> : <AlbumList status={status.data} />}
+    </PageContainer>
+  );
+}
+
+function AlbumList({ status }: { status: WhccStatus }) {
+  const { canEdit } = useAuth();
+  const albums = useAlbums();
+  const nav = useNavigate();
+  const [creating, setCreating] = useState(false);
+  return (
+    <>
+      <PageHeader title="Print albums" subtitle="Design family photo albums and stage them as orders with WHCC."
+        actions={canEdit && <Button variant="primary" onClick={() => setCreating(true)}>+ New album</Button>} />
+      <div className="mb-4"><NotConfiguredNotice status={status} /></div>
+      {albums.isPending ? <LoadingState label="Loading albums…" /> : albums.isError ? <ErrorState error={albums.error} onRetry={() => albums.refetch()} /> : albums.data.length === 0 ? (
+        <EmptyState icon="❒" title="No albums yet" action={canEdit && <Button variant="primary" onClick={() => setCreating(true)}>Start an album</Button>}>
+          Pick a size and cover, choose photos, then lay the pages out in WHCC's editor.
+        </EmptyState>
+      ) : (
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {albums.data.map((a) => {
+            const ed = EDITOR_STATE[a.editorState];
+            return (
+              <li key={a.id}>
+                <Link to={`${ROOT}/${a.id}`} className="block h-full rounded-xl bg-white p-4 shadow-sm ring-1 ring-stone-200 hover:ring-brand-400 focus-visible:ring-2 focus-visible:ring-brand-500 dark:bg-stone-900 dark:ring-stone-800">
+                  <div className="font-medium">{a.title}</div>
+                  <div className="mt-1 text-sm text-stone-500">{sizeLabel(a.size)} · {a.coverTemplate || "No cover template"}</div>
+                  <div className="mt-2 flex flex-wrap gap-1.5"><Badge tone={ed.tone}>{ed.label}</Badge><Badge>{a.photoMediaIds.length} photos</Badge></div>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <AlbumForm open={creating} onClose={() => setCreating(false)} keyConfigured={status.keyConfigured} onSaved={(a) => nav(`${ROOT}/${a.id}`)} />
+    </>
+  );
+}
+
+const EDITOR_RETURN: Record<string, { tone: "stone" | "amber" | "red"; text: string }> = {
+  finished: { tone: "stone", text: "Welcome back — the album design is finished. Stage or re-check an order below." },
+  cancelled: { tone: "amber", text: "You left WHCC's editor without finishing. Your work there is kept; open the editor again to finish." },
+  invalid: { tone: "red", text: "That editor link had already been used or didn't match this album. Open the editor again from here." },
+};
+
+function AlbumDetail({ id, status }: { id: number; status: WhccStatus }) {
+  const { canEdit } = useAuth();
+  const album = useAlbum(id);
+  const { editorLink, remove } = useAlbumMutations();
+  const toast = useToast();
+  const nav = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const [returned] = useState(() => params.get("editor") ?? "");
+  useEffect(() => {
+    if (params.has("editor")) setParams((p) => { const n = new URLSearchParams(p); n.delete("editor"); return n; }, { replace: true });
+  }, [params, setParams]);
+
+  if (album.isPending) return <LoadingState label="Loading album…" />;
+  if (album.isError) return <ErrorState error={album.error} onRetry={() => album.refetch()} title="Couldn't load this album" />;
+  const a = album.data;
+  const ed = EDITOR_STATE[a.editorState];
+  const canDesign = canEdit && status.keyConfigured && !!status.publicBaseUrl;
+
+  const openEditor = async () => {
+    setErr(null);
+    // Open the tab first (inside the click) so popup blockers allow it, then point it at WHCC.
+    const w = window.open("about:blank", "_blank");
+    try {
+      const { url } = await editorLink.mutateAsync(a.id);
+      if (w) { w.opener = null; w.location.href = url; } else window.location.href = url;
+    } catch (e) {
+      w?.close();
+      setErr(e);
+    }
+  };
+
+  return (
+    <>
+      <nav className="mb-2 text-sm"><Link to={ROOT} className="text-brand-700 hover:underline dark:text-brand-300">← Print albums</Link></nav>
+      <PageHeader title={a.title} subtitle={<>{sizeLabel(a.size)} album · {a.coverTemplate || "no cover template"}</>}
+        actions={canEdit && <><Button onClick={() => setEditing(true)}>Edit album</Button><Button variant="ghost" onClick={() => { setErr(null); setDeleting(true); }}>Delete</Button></>} />
+      <div className="space-y-6">
+        {EDITOR_RETURN[returned] && <Notice tone={EDITOR_RETURN[returned].tone}>{EDITOR_RETURN[returned].text}</Notice>}
+        <NotConfiguredNotice status={status} />
+        <Card className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-semibold">Design</h2>
+              <Badge tone={ed.tone}>{ed.label}</Badge>
+            </div>
+            {canEdit && (
+              <Button variant={a.editorState === "finished" ? "secondary" : "primary"} onClick={openEditor} loading={editorLink.isPending} disabled={!canDesign}>
+                {a.editorState === "not_started" ? "Design in WHCC editor ↗" : "Open WHCC editor ↗"}
+              </Button>
+            )}
+          </div>
+          <p className="text-sm text-stone-600 dark:text-stone-300">
+            Pages are laid out in WHCC's Album Editor, which opens in a new tab and brings you back here when you finish.
+            {a.editorState === "finished" && " Opening it again un-finishes the design until you finish it again."}
+          </p>
+          {canEdit && status.keyConfigured && !status.publicBaseUrl && (
+            <Notice>WHCC's editor needs this site's public https address. Set <code className="font-mono">{status.publicUrlEnv}</code> on the server.</Notice>
+          )}
+          {err && !deleting ? <InlineError error={err} /> : null}
+          <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+            <div><dt className="inline text-stone-500">Photos: </dt><dd className="inline">{a.photoMediaIds.length}</dd></div>
+            {Object.keys(a.options).length > 0 && <div><dt className="inline text-stone-500">Options: </dt><dd className="inline">{Object.keys(a.options).length} chosen</dd></div>}
+            {a.editorFinishedAt && <div><dt className="inline text-stone-500">Finished: </dt><dd className="inline">{formatDateTime(a.editorFinishedAt)}</dd></div>}
+            <div><dt className="inline text-stone-500">Updated: </dt><dd className="inline">{formatDateTime(a.updatedAt)}</dd></div>
+          </dl>
+          {a.notes && <p className="whitespace-pre-wrap text-sm">{a.notes}</p>}
+        </Card>
+        <OrdersPanel album={a} canEdit={canEdit} permission={status.permission} keyConfigured={status.keyConfigured} />
+      </div>
+      <AlbumForm open={editing} onClose={() => setEditing(false)} album={a} keyConfigured={status.keyConfigured} />
+      <ConfirmDialog open={deleting} title="Delete this album?" loading={remove.isPending} onClose={() => setDeleting(false)} error={err ? <InlineError error={err} /> : null}
+        onConfirm={async () => { setErr(null); try { await remove.mutateAsync(a.id); toast("Album deleted"); nav(ROOT); } catch (e) { setErr(e); } }}>
+        <p>Its staged orders are deleted too. Albums with orders already sent to WHCC can't be deleted.</p>
+      </ConfirmDialog>
+    </>
+  );
+}

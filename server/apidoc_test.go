@@ -84,7 +84,9 @@ func TestAPIDocsCoverEveryRoute(t *testing.T) {
 	}
 	// Signed-in routes advertise the bearer token; public ones don't.
 	public := map[string]bool{"POST /api/v1/auth/setup": true, "POST /api/v1/auth/signin": true, "POST /api/v1/auth/signout": true,
-		"GET /api/v1/status": true, "GET /api/v1/identity-providers": true, "GET /api/v1/auth/oauth/callback": true}
+		"GET /api/v1/status": true, "GET /api/v1/identity-providers": true, "GET /api/v1/auth/oauth/callback": true,
+		// WHCC Albums plugin: authorized by a signature or one-time token instead of a session.
+		"POST /api/v1/plugins/whcc/events": true, "GET /api/v1/plugins/whcc/editor-return": true, "GET /api/v1/plugins/whcc/photo/{token}": true}
 	for path, ops := range spec.Paths {
 		for method, op := range ops {
 			key := strings.ToUpper(method) + " " + spec.BasePath + path

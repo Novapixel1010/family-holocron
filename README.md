@@ -9,6 +9,7 @@ A self-hosted, modular family tree for your family's history. It ships as a sing
 - **Backup and restore.** One archive holds the database, media and a portable JSON export. Restore needs explicit confirmation. The archive is checked against checksums, an integrity check and the schema version, and a safety snapshot of the current data is taken before anything changes.
 - **No lock-in.** GEDCOM 5.5.1 import and export, plus a full JSON export.
 - **Research tasks.** A shared research to-do list (built-in plugin): Markdown descriptions, status and priority, tags, links to people and source media, and claiming so relatives don't duplicate work.
+- **WHCC print albums.** An optional plugin (off by default) for designing family albums in WHCC sizes (10x10, 11x14 H/V, 12x12, 9x12 H/V) with a cover `.psd` template, laying them out in WHCC's Album Editor, and staging orders on the family's own WHCC account. There is no checkout or payment step. Admins can stop individual people from placing orders while they keep view and edit access to albums. It only talks to WHCC's test host.
 - **Plugins.** Each optional feature lives in `plugins/<name>/` and is compiled in. Plugins can add their own tables, API routes, nav pages and profile tabs without touching core tables, and admins turn them on or off in **Settings → Plugins**. The planned `family-holocron-dna` plugin is meant to use this.
 
 ## Quick start (Docker Compose)
@@ -42,6 +43,17 @@ The container runs as an unprivileged user (uid 10001) and has a built-in health
 | `HOLOCRON_SECURE_COOKIES` | `--secure-cookies` | `false` |
 | `HOLOCRON_DISABLED_PLUGINS` | | (none) |
 | `HOLOCRON_DEV` | `--dev` | `false` |
+
+The WHCC Albums plugin reads these (put them in the environment or a gitignored `.env`; values are never shown in the UI or written to logs):
+
+| Env var | Purpose |
+|---|---|
+| `WHCC_SANDBOX_API_KEY` | WHCC API key, sent only in the `Authorization` header to the test host `https://apis-stage.whcc.com`. If it is missing, or WHCC answers 401/403, the plugin stops calling WHCC and says so. |
+| `WHCC_PUBLIC_BASE_URL` | This server's public `https://` address. WHCC's editor returns here, fetches album photos from here and sends order events here. |
+| `WHCC_WEBHOOK_SIGNING_SECRET` | The event subscription's signing secret (comma-separated during rotation). Order events are refused without it. |
+| `WHCC_NOTES_FILE` | API call notes: one line per call (method, path, status, IDs). Default `<data>/whcc-api-notes.log`. |
+
+`go run ./bin/whcc-quickstart` walks WHCC's Quick Start against the test host one step per function (list products, product detail, choose options, build, calculate); it only submits with `-submit`. `go run ./bin/whcc-tunnel -public-url https://…` serves a local signed-event handler behind a tunnel you start, reuses or creates the account's event subscription, and on Ctrl-C deletes only a subscription it created.
 
 ## Development
 

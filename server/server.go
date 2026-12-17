@@ -49,7 +49,7 @@ type Server struct {
 
 // New builds the server and mounts every module.
 func New(ctx context.Context, o Options) (*Server, error) {
-	if err := o.Plugins.Init(ctx, plugin.Host{Store: o.Store, Logger: o.Logger}); err != nil {
+	if err := o.Plugins.Init(ctx, plugin.Host{Store: o.Store, Logger: o.Logger, DataDir: o.Profile.DataDir, MediaDir: o.Profile.MediaDir}); err != nil {
 		return nil, err
 	}
 	if err := o.Store.SeedBioTemplates(ctx); err != nil {

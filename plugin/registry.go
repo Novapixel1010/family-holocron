@@ -62,7 +62,7 @@ func (r *Registry) Init(ctx context.Context, host Host) error {
 				store.RegisterEventType(t)
 			}
 		}
-		if err := p.Init(ctx, Host{Store: host.Store, Logger: host.Logger.With("plugin", id)}); err != nil {
+		if err := p.Init(ctx, Host{Store: host.Store, Logger: host.Logger.With("plugin", id), DataDir: host.DataDir, MediaDir: host.MediaDir}); err != nil {
 			return fmt.Errorf("plugin %s: %w", id, err)
 		}
 		if l, ok := p.(ChangeListener); ok {

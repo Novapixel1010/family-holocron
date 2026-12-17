@@ -53,6 +53,10 @@ type Manifest struct {
 type Host struct {
 	Store  *store.Store
 	Logger *slog.Logger
+	// DataDir holds the database (and plugin-owned files such as logs).
+	DataDir string
+	// MediaDir holds uploaded media files (relative paths come from store.Media).
+	MediaDir string
 }
 
 // Plugin is the required interface.
