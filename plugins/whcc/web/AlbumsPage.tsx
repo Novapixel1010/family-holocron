@@ -152,7 +152,7 @@ function AlbumDetail({ id, status }: { id: number; status: WhccStatus }) {
             </div>
           )}
         </Card>
-        <OrdersPanel album={a} canEdit={canEdit} permission={status.permission} keyConfigured={status.keyConfigured} />
+        <OrdersPanel album={a} canEdit={canEdit} permission={status.permission} keyConfigured={status.keyConfigured} accountName={status.accountName} />
       </div>
       <AlbumForm open={editing} onClose={() => setEditing(false)} album={a} />
       <ConfirmDialog open={restarting} title="Start this album over at WHCC?" confirmLabel="Start over" loading={startOver.isPending} onClose={() => setRestarting(false)}

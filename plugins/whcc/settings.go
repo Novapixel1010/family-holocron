@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/novapixel1010/family-holocron/plugins/whcc/whccapi"
 	"github.com/novapixel1010/family-holocron/server/apiutil"
@@ -15,6 +17,38 @@ import (
 // kvPublicURL holds the public address an admin set in Settings. It isn't a
 // secret. The API key and signing secret stay in the environment only.
 const kvPublicURL = "public_base_url"
+
+// kvAccountName is how the WHCC account orders are placed on is named in the UI,
+// e.g. "Mom's account" or "the studio's business account".
+const kvAccountName = "account_name"
+
+// DefaultAccountName is used until an admin names the account.
+const DefaultAccountName = "the family's WHCC account"
+
+// normalizeAccountName trims the name; "" means the default. At most 60
+// characters, no control characters.
+func normalizeAccountName(s string) (string, bool) {
+	s = strings.Join(strings.Fields(s), " ")
+	if utf8.RuneCountInString(s) > 60 {
+		return "", false
+	}
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			return "", false
+		}
+	}
+	return s, true
+}
+
+// accountName is the configured account name, or the default.
+func (p *Plugin) accountName() string {
+	p.urlMu.RLock()
+	defer p.urlMu.RUnlock()
+	if p.account == "" {
+		return DefaultAccountName
+	}
+	return p.account
+}
 
 // normalizePublicURL accepts an https:// origin (optionally with a path prefix),
 // without credentials, query or fragment, and drops a trailing slash.
@@ -51,6 +85,15 @@ func (p *Plugin) loadPublicURL(ctx context.Context) error {
 	return nil
 }
 
+func (p *Plugin) loadAccountName(ctx context.Context) error {
+	v, _, err := p.store.PluginGet(ctx, ID, kvAccountName)
+	if err != nil {
+		return err
+	}
+	p.account, _ = normalizeAccountName(v)
+	return nil
+}
+
 // SettingsResponse is the plugin's non-secret settings.
 type SettingsResponse struct {
 	// PublicBaseURL is where WHCC's editor returns, fetches photos and sends events.
@@ -58,18 +101,34 @@ type SettingsResponse struct {
 	// PublicURLFromEnv is true when WHCC_PUBLIC_BASE_URL sets it (it can't be changed here then).
 	PublicURLFromEnv bool   `json:"publicUrlFromEnv"`
 	PublicURLEnv     string `json:"publicUrlEnv"`
+	// AccountName names the WHCC account orders are placed on, e.g. "Mom's account".
+	AccountName string `json:"accountName"`
+	// AccountNameIsDefault is true while no name has been set.
+	AccountNameIsDefault bool `json:"accountNameIsDefault"`
 }
 
-// SettingsInput changes the plugin's non-secret settings.
+// SettingsInput changes the plugin's non-secret settings. Omitted fields are kept.
 type SettingsInput struct {
 	// PublicBaseURL is an https:// address, or "" to clear it.
-	PublicBaseURL string `json:"publicBaseUrl"`
+	PublicBaseURL *string `json:"publicBaseUrl,omitempty"`
+	// AccountName is at most 60 characters; "" restores the default.
+	AccountName *string `json:"accountName,omitempty"`
 }
 
 func (p *Plugin) settingsResponse() SettingsResponse {
 	p.urlMu.RLock()
 	defer p.urlMu.RUnlock()
-	return SettingsResponse{PublicBaseURL: p.publicBase, PublicURLFromEnv: p.publicFromEnv, PublicURLEnv: EnvPublicURL}
+	return p.settingsResponseLocked()
+}
+
+// settingsResponseLocked needs urlMu held.
+func (p *Plugin) settingsResponseLocked() SettingsResponse {
+	name := p.account
+	if name == "" {
+		name = DefaultAccountName
+	}
+	return SettingsResponse{PublicBaseURL: p.publicBase, PublicURLFromEnv: p.publicFromEnv, PublicURLEnv: EnvPublicURL,
+		AccountName: name, AccountNameIsDefault: p.account == ""}
 }
 
 // @Summary		WHCC plugin settings
@@ -87,7 +146,7 @@ func (p *Plugin) getSettings(w http.ResponseWriter, r *http.Request) error {
 }
 
 // @Summary		Change WHCC plugin settings
-// @Description	Sets this server's public https address, used for WHCC's editor return, photo links and order events. Refused while WHCC_PUBLIC_BASE_URL sets it. Admin only. Requires the WHCC Albums plugin to be on (404 otherwise).
+// @Description	Sets this server's public https address (used for WHCC's editor return, photo links and order events; refused while WHCC_PUBLIC_BASE_URL sets it) and the name shown for the WHCC account orders are placed on. Omitted fields are kept. Admin only. Requires the WHCC Albums plugin to be on (404 otherwise).
 // @Tags			WHCC albums
 // @Accept			json
 // @Produce		json
@@ -98,7 +157,7 @@ func (p *Plugin) getSettings(w http.ResponseWriter, r *http.Request) error {
 // @Failure		403		{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
 // @Failure		404		{object}	apiutil.ErrorResponse	"Not found, or the plugin is turned off"
 // @Failure		409		{object}	apiutil.ErrorResponse	"Set by the server's environment"
-// @Failure		422		{object}	apiutil.ErrorResponse	"Not an https:// address"
+// @Failure		422		{object}	apiutil.ErrorResponse	"Not an https:// address, or the account name is too long"
 // @Security		BearerAuth
 // @Router			/v1/plugins/whcc/settings [put]
 func (p *Plugin) putSettings(w http.ResponseWriter, r *http.Request) error {
@@ -106,22 +165,42 @@ func (p *Plugin) putSettings(w http.ResponseWriter, r *http.Request) error {
 	if err := apiutil.Decode(r, &in); err != nil {
 		return err
 	}
-	v, ok := normalizePublicURL(in.PublicBaseURL)
-	if !ok {
-		return &apiutil.Error{Status: 422, Code: "validation_failed", Message: "Enter this server's public address starting with https://.",
-			Fields: map[string]string{"publicBaseUrl": "must be an https:// address with no query or password"}}
+	fields := map[string]string{}
+	var url, name string
+	if in.PublicBaseURL != nil {
+		var ok bool
+		if url, ok = normalizePublicURL(*in.PublicBaseURL); !ok {
+			fields["publicBaseUrl"] = "must be an https:// address with no query or password"
+		}
+	}
+	if in.AccountName != nil {
+		var ok bool
+		if name, ok = normalizeAccountName(*in.AccountName); !ok {
+			fields["accountName"] = "must be at most 60 characters"
+		}
+	}
+	if len(fields) > 0 {
+		return &apiutil.Error{Status: 422, Code: "validation_failed", Message: "Check the highlighted settings.", Fields: fields}
 	}
 	p.urlMu.Lock()
 	defer p.urlMu.Unlock()
-	if p.publicFromEnv {
-		return &apiutil.Error{Status: 409, Code: "set_by_environment", Message: "The public address is set by " + EnvPublicURL + " on the server. Change or remove it there."}
+	if in.PublicBaseURL != nil && url != p.publicBase {
+		if p.publicFromEnv {
+			return &apiutil.Error{Status: 409, Code: "set_by_environment", Message: "The public address is set by " + EnvPublicURL + " on the server. Change or remove it there."}
+		}
+		if err := p.store.PluginSet(r.Context(), ID, kvPublicURL, url); err != nil {
+			return err
+		}
+		p.publicBase = url
+		p.log.Info("whcc public address changed", "user", apiutil.ActorFrom(r.Context()).UserID, "set", url != "")
 	}
-	if err := p.store.PluginSet(r.Context(), ID, kvPublicURL, v); err != nil {
-		return err
+	if in.AccountName != nil && name != p.account {
+		if err := p.store.PluginSet(r.Context(), ID, kvAccountName, name); err != nil {
+			return err
+		}
+		p.account = name
 	}
-	p.publicBase = v
-	p.log.Info("whcc public address changed", "user", apiutil.ActorFrom(r.Context()).UserID, "set", v != "")
-	return apiutil.OK(w, SettingsResponse{PublicBaseURL: v, PublicURLEnv: EnvPublicURL})
+	return apiutil.OK(w, p.settingsResponseLocked())
 }
 
 // ---- starting an album over at WHCC ----------------------------------------------------

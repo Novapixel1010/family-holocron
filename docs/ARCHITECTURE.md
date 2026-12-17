@@ -370,7 +370,7 @@ Routes under `/api/v1/plugins/whcc/`:
 | `POST /orders/{id}/prepare` | item status, catalog price, WHCC calculate; `prepared` only when WHCC says it can be submitted |
 | `POST /orders/{id}/submit` | `{"confirm": true}` required; permission checked first (`403 order_placement_restricted` without calling WHCC); reuses the order's `Idempotency-Key` on retry; reads the submission once it settles |
 | `POST /orders/{id}/refresh` | re-reads the submission |
-| `GET/PUT /settings` | admin; the public https address (stored in plugin settings; `409` while `WHCC_PUBLIC_BASE_URL` sets it) |
+| `GET/PUT /settings` | admin; the public https address (`409` while `WHCC_PUBLIC_BASE_URL` sets it) and the account name shown for orders ("Mom's account"; default "the family's WHCC account"); omitted fields are kept |
 | `GET /restrictions`, `PUT /restrictions/{userId}` | admin only; restricted users keep view and edit |
 | `POST /events` | public; verifies `WHCC-Signature` (HMAC-SHA256, 5-minute tolerance), deduplicates |
 | `GET/POST /subscription`, `POST /subscription/test` | admin; lists first and reuses a fitting subscription; never deletes |

@@ -14,7 +14,9 @@ import { Notice, RestrictionNotice } from "./shared";
 
 const sent = (o: OrderPrep) => o.state === "submitted" || !!o.idempotencyKey || !!o.submissionId;
 
-export function OrdersPanel({ album, canEdit, permission, keyConfigured }: { album: Album; canEdit: boolean; permission: Permission; keyConfigured: boolean }) {
+export function OrdersPanel({ album, canEdit, permission, keyConfigured, accountName }: {
+  album: Album; canEdit: boolean; permission: Permission; keyConfigured: boolean; accountName: string;
+}) {
   const orders = useOrders(album.id);
   const [form, setForm] = useState<{ open: boolean; order?: OrderPrep }>({ open: false });
   const latestOptions = orders.data?.find((o) => o.pricingSnapshot.shippingOptions?.length)?.pricingSnapshot.shippingOptions ?? [];
@@ -26,14 +28,14 @@ export function OrdersPanel({ album, canEdit, permission, keyConfigured }: { alb
         {canEdit && <Button size="sm" onClick={() => setForm({ open: true })}>+ Stage an order</Button>}
       </div>
       <p className="text-sm text-stone-500 dark:text-stone-400">
-        Orders are staged here and placed on the family's WHCC account. There is no checkout: nothing is charged here.
+        Orders are staged here and placed on <strong className="font-medium text-stone-700 dark:text-stone-200">{accountName}</strong>. There is no checkout: nothing is charged here.
       </p>
       {canEdit && <RestrictionNotice permission={permission} />}
       {orders.isPending ? <LoadingState label="Loading orders…" /> : orders.isError ? <ErrorState error={orders.error} onRetry={() => orders.refetch()} /> : orders.data.length === 0 ? (
         <EmptyState icon="✉" title="No orders staged">Stage an order to check the price and shipping before placing it.</EmptyState>
       ) : (
         <div className="space-y-3">
-          {orders.data.map((o) => <OrderCard key={o.id} order={o} canEdit={canEdit} permission={permission} keyConfigured={keyConfigured} onEdit={() => setForm({ open: true, order: o })} />)}
+          {orders.data.map((o) => <OrderCard key={o.id} order={o} canEdit={canEdit} permission={permission} keyConfigured={keyConfigured} accountName={accountName} onEdit={() => setForm({ open: true, order: o })} />)}
         </div>
       )}
       <OrderForm open={form.open} order={form.order} albumId={album.id} shippingOptions={form.order?.pricingSnapshot.shippingOptions?.length ? form.order.pricingSnapshot.shippingOptions : latestOptions} onClose={() => setForm({ open: false })} />
@@ -41,7 +43,9 @@ export function OrdersPanel({ album, canEdit, permission, keyConfigured }: { alb
   );
 }
 
-function OrderCard({ order: o, canEdit, permission, keyConfigured, onEdit }: { order: OrderPrep; canEdit: boolean; permission: Permission; keyConfigured: boolean; onEdit: () => void }) {
+function OrderCard({ order: o, canEdit, permission, keyConfigured, accountName, onEdit }: {
+  order: OrderPrep; canEdit: boolean; permission: Permission; keyConfigured: boolean; accountName: string; onEdit: () => void;
+}) {
   const toast = useToast();
   const m = useOrderMutations();
   const [confirm, setConfirm] = useState<"submit" | "delete" | null>(null);
@@ -121,7 +125,7 @@ function OrderCard({ order: o, canEdit, permission, keyConfigured, onEdit }: { o
       <ConfirmDialog open={confirm === "submit"} title="Place this order with WHCC?" confirmLabel="Place order" danger={false} loading={m.submit.isPending}
         onClose={() => setConfirm(null)} onConfirm={() => run(() => m.submit.mutateAsync(o.id), "Order sent to WHCC")} error={err ? <InlineError error={err} /> : null}>
         <p>
-          This sends {o.quantity} × {o.catalogSnapshot.sizeLabel} album{o.quantity > 1 ? "s" : ""} to WHCC for printing on the family's account
+          This sends {o.quantity} × {o.catalogSnapshot.sizeLabel} album{o.quantity > 1 ? "s" : ""} to WHCC for printing on {accountName}
           {total ? <> for <strong>{money(total.total ?? total)}</strong></> : null}, shipped to {r.name} in {r.city}.
         </p>
         <p className="text-xs text-stone-500">This uses WHCC's test host. If the connection drops, placing it again is safe: WHCC recognises the repeat and won't print twice.</p>

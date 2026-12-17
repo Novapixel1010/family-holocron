@@ -18,6 +18,7 @@ export function WhccSettings() {
       {status.isPending ? <Card><LoadingState /></Card> : status.isError ? <Card><ErrorState error={status.error} onRetry={() => status.refetch()} /></Card> : (
         <>
           <ConfigCard s={status.data} />
+          <AccountNameCard />
           <AddressCard />
           <RestrictionsCard />
           <EventsCard s={status.data} />
@@ -47,6 +48,40 @@ function ConfigCard({ s }: { s: WhccStatus }) {
   );
 }
 
+function AccountNameCard() {
+  const settings = useWhccSettings();
+  const save = useSaveWhccSettings();
+  const toast = useToast();
+  const [value, setValue] = useState("");
+  const [err, setErr] = useState<unknown>(null);
+  useEffect(() => { if (settings.data) setValue(settings.data.accountNameIsDefault ? "" : settings.data.accountName); }, [settings.data]);
+  const fieldErr = err instanceof ApiError ? err.fields.accountName : undefined;
+  const current = settings.data ? (settings.data.accountNameIsDefault ? "" : settings.data.accountName) : "";
+  return (
+    <Card>
+      <h2 className="font-semibold">Account name</h2>
+      <p className="mb-4 mt-1 text-sm text-stone-500">
+        What to call the WHCC account orders are placed on, e.g. “Mom's account” or “the studio's business account”. Everyone sees it on albums and when placing an order.
+        This is only a label: the account itself is the one the API key belongs to.
+      </p>
+      {settings.isPending ? <LoadingState /> : settings.isError ? <ErrorState error={settings.error} onRetry={() => settings.refetch()} /> : (
+        <form className="flex flex-col gap-2 sm:flex-row sm:items-start" onSubmit={async (e) => {
+          e.preventDefault();
+          setErr(null);
+          try { await save.mutateAsync({ accountName: value }); toast(value.trim() ? "Account name saved" : "Account name reset"); } catch (x) { setErr(x); }
+        }}>
+          <div className="flex-1">
+            <TextInput label="Account name" maxLength={60} placeholder={settings.data.accountNameIsDefault ? settings.data.accountName : "the family's WHCC account"} value={value} error={fieldErr}
+              hint={<>Shown as “placed on <strong>{value.trim() || settings.data.accountName}</strong>”. Leave empty for the default.</>} onChange={(e) => setValue(e.target.value)} />
+          </div>
+          <Button type="submit" variant="primary" className="sm:mt-6" loading={save.isPending} disabled={value.trim().replace(/\s+/g, " ") === current}>Save</Button>
+        </form>
+      )}
+      {err && !fieldErr ? <div className="mt-2"><InlineError error={err} /></div> : null}
+    </Card>
+  );
+}
+
 function AddressCard() {
   const settings = useWhccSettings();
   const save = useSaveWhccSettings();
@@ -70,7 +105,7 @@ function AddressCard() {
         <form className="flex flex-col gap-2 sm:flex-row sm:items-start" onSubmit={async (e) => {
           e.preventDefault();
           setErr(null);
-          try { await save.mutateAsync(value); toast(value.trim() ? "Public address saved" : "Public address cleared"); } catch (x) { setErr(x); }
+          try { await save.mutateAsync({ publicBaseUrl: value }); toast(value.trim() ? "Public address saved" : "Public address cleared"); } catch (x) { setErr(x); }
         }}>
           <div className="flex-1">
             <TextInput label="Public https address" type="url" inputMode="url" placeholder="https://family.example.com" value={value} error={fieldErr}

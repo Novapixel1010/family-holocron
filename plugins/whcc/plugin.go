@@ -1,5 +1,5 @@
 // Package whcc is the WHCC Albums plugin: design family albums in WHCC's album
-// sizes, stage (prepare) print orders under the family's WHCC account without any
+// sizes, stage (prepare) print orders under the configured WHCC account without any
 // payment processing in Holocron, and place them through the WHCC API — on the
 // WHCC Test host only.
 //
@@ -104,6 +104,7 @@ type Plugin struct {
 	urlMu         sync.RWMutex
 	publicBase    string // see publicURL
 	publicFromEnv bool
+	account       string // see accountName
 
 	catalogMu sync.Mutex
 	catalog   *catalogCache
@@ -122,7 +123,7 @@ func NewWithClient(f func(Config) *whccapi.Client) *Plugin { return &Plugin{newC
 func (p *Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{
 		ID: ID, Name: "WHCC Albums", Version: "1.0.0", DefaultEnabled: false,
-		Description: "Design family albums in WHCC sizes, prepare print orders for the family's WHCC account, and place them through the WHCC API (test host).",
+		Description: "Design family albums in WHCC sizes, prepare print orders for your WHCC account, and place them through the WHCC API (test host).",
 		Slots: []plugin.Slot{
 			{Kind: plugin.SlotNav, ID: "albums", Label: "Print albums", Order: 50},
 			{Kind: plugin.SlotSettingsSection, ID: "whcc", Label: "WHCC printing", Order: 50},
@@ -144,6 +145,9 @@ func (p *Plugin) Init(ctx context.Context, h plugin.Host) error {
 	}
 	p.client = p.newClient(p.cfg)
 	if err := p.loadPublicURL(ctx); err != nil {
+		return err
+	}
+	if err := p.loadAccountName(ctx); err != nil {
 		return err
 	}
 	key, ok, err := h.Store.PluginGet(ctx, ID, "photo_link_key")

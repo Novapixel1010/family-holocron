@@ -28,6 +28,8 @@ export interface WhccStatus {
   publicBaseUrl: string;
   publicUrlEnv: string;
   publicUrlFromEnv: boolean;
+  /** Name of the WHCC account orders are placed on, e.g. "Mom's account". */
+  accountName: string;
   webhookSecretSet: boolean;
   webhookSecretEnv: string;
   webhookCallbackUrl?: string;
@@ -156,6 +158,8 @@ export interface WhccSettingsData {
   publicBaseUrl: string;
   publicUrlFromEnv: boolean;
   publicUrlEnv: string;
+  accountName: string;
+  accountNameIsDefault: boolean;
 }
 
 export interface OrderInput {
@@ -197,7 +201,7 @@ export const useWhccSettings = () => useQuery({ queryKey: ["whcc", "settings"], 
 export function useSaveWhccSettings() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (publicBaseUrl: string) => api.put<WhccSettingsData>(`${BASE}/settings`, { publicBaseUrl }),
+    mutationFn: (patch: { publicBaseUrl?: string; accountName?: string }) => api.put<WhccSettingsData>(`${BASE}/settings`, patch),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["whcc"] }),
   });
 }

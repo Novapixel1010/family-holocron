@@ -5124,7 +5124,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Sets this server's public https address, used for WHCC's editor return, photo links and order events. Refused while WHCC_PUBLIC_BASE_URL sets it. Admin only. Requires the WHCC Albums plugin to be on (404 otherwise).",
+                "description": "Sets this server's public https address (used for WHCC's editor return, photo links and order events; refused while WHCC_PUBLIC_BASE_URL sets it) and the name shown for the WHCC account orders are placed on. Omitted fields are kept. Admin only. Requires the WHCC Albums plugin to be on (404 otherwise).",
                 "consumes": [
                     "application/json"
                 ],
@@ -5184,7 +5184,7 @@ const docTemplate = `{
                         }
                     },
                     "422": {
-                        "description": "Not an https:// address",
+                        "description": "Not an https:// address, or the account name is too long",
                         "schema": {
                             "$ref": "#/definitions/apiutil.ErrorResponse"
                         }
@@ -8855,6 +8855,10 @@ const docTemplate = `{
         "whcc.SettingsInput": {
             "type": "object",
             "properties": {
+                "accountName": {
+                    "description": "AccountName is at most 60 characters; \"\" restores the default.",
+                    "type": "string"
+                },
                 "publicBaseUrl": {
                     "description": "PublicBaseURL is an https:// address, or \"\" to clear it.",
                     "type": "string"
@@ -8864,6 +8868,14 @@ const docTemplate = `{
         "whcc.SettingsResponse": {
             "type": "object",
             "properties": {
+                "accountName": {
+                    "description": "AccountName names the WHCC account orders are placed on, e.g. \"Mom's account\".",
+                    "type": "string"
+                },
+                "accountNameIsDefault": {
+                    "description": "AccountNameIsDefault is true while no name has been set.",
+                    "type": "boolean"
+                },
                 "publicBaseUrl": {
                     "description": "PublicBaseURL is where WHCC's editor returns, fetches photos and sends events.",
                     "type": "string"
@@ -8924,6 +8936,9 @@ const docTemplate = `{
         "whcc.StatusResponse": {
             "type": "object",
             "properties": {
+                "accountName": {
+                    "type": "string"
+                },
                 "keyConfigured": {
                     "type": "boolean"
                 },

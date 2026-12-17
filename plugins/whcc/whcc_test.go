@@ -649,6 +649,34 @@ func TestPublicAddressIsASettingUnlessTheEnvironmentSetsIt(t *testing.T) {
 		t.Fatal("cleared address still used")
 	}
 
+	// The account name orders are placed on is a setting too, shown to everyone.
+	var named struct {
+		AccountName          string
+		AccountNameIsDefault bool
+		PublicBaseURL        string
+	}
+	admin.must("GET", "/api/v1/plugins/whcc/settings", nil, &named, 200)
+	if named.AccountName != whcc.DefaultAccountName || !named.AccountNameIsDefault {
+		t.Fatalf("default account name: %+v", named)
+	}
+	admin.must("PUT", "/api/v1/plugins/whcc/settings", map[string]string{"publicBaseUrl": "https://family.example"}, nil, 200)
+	admin.must("PUT", "/api/v1/plugins/whcc/settings", map[string]string{"accountName": "  Mom's   account "}, &named, 200)
+	if named.AccountName != "Mom's account" || named.AccountNameIsDefault || named.PublicBaseURL != "https://family.example" {
+		t.Fatalf("named (and the address kept): %+v", named)
+	}
+	var vs struct{ AccountName string }
+	e.login("vera", "vera-pass-1").must("GET", "/api/v1/plugins/whcc/status", nil, &vs, 200)
+	if vs.AccountName != "Mom's account" {
+		t.Fatalf("viewer status: %+v", vs)
+	}
+	if code, _ := admin.do("PUT", "/api/v1/plugins/whcc/settings", map[string]string{"accountName": strings.Repeat("x", 61)}, nil); code != 422 {
+		t.Fatal("long name accepted")
+	}
+	admin.must("PUT", "/api/v1/plugins/whcc/settings", map[string]string{"accountName": ""}, &named, 200)
+	if !named.AccountNameIsDefault {
+		t.Fatal("empty name should restore the default")
+	}
+
 	// With WHCC_PUBLIC_BASE_URL set, the environment wins and the setting is locked.
 	e2 := start(t, true)
 	admin2, _ := setup(t, e2)
@@ -659,6 +687,8 @@ func TestPublicAddressIsASettingUnlessTheEnvironmentSetsIt(t *testing.T) {
 	if code, b := admin2.do("PUT", "/api/v1/plugins/whcc/settings", map[string]string{"publicBaseUrl": "https://other.example"}, nil); code != 409 || errCode(b) != "set_by_environment" {
 		t.Fatalf("env override: %d %s", code, b)
 	}
+	// ...while the account name can still be changed.
+	admin2.must("PUT", "/api/v1/plugins/whcc/settings", map[string]string{"accountName": "Business account"}, &s, 200)
 }
 
 func TestMissingKeyStopsWithoutCallingWHCC(t *testing.T) {

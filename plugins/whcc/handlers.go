@@ -32,6 +32,7 @@ type StatusResponse struct {
 	PublicBaseURL      string      `json:"publicBaseUrl"`
 	PublicURLEnv       string      `json:"publicUrlEnv"`
 	PublicURLFromEnv   bool        `json:"publicUrlFromEnv"`
+	AccountName        string      `json:"accountName"`
 	WebhookSecretSet   bool        `json:"webhookSecretSet"`
 	WebhookSecretEnv   string      `json:"webhookSecretEnv"`
 	WebhookCallbackURL string      `json:"webhookCallbackUrl,omitempty"`
@@ -53,7 +54,7 @@ type StatusResponse struct {
 func (p *Plugin) status(w http.ResponseWriter, r *http.Request) error {
 	s := StatusResponse{
 		KeyConfigured: p.client.Configured(), KeyEnv: whccapi.KeyEnv, TestHost: whccapi.TestHost,
-		PublicBaseURL: p.publicURL(), PublicURLEnv: EnvPublicURL, PublicURLFromEnv: p.settingsResponse().PublicURLFromEnv,
+		PublicBaseURL: p.publicURL(), PublicURLEnv: EnvPublicURL, PublicURLFromEnv: p.settingsResponse().PublicURLFromEnv, AccountName: p.accountName(),
 		WebhookSecretSet: len(p.cfg.WebhookSecrets) > 0, WebhookSecretEnv: EnvWebhookSecret,
 		NotesFile: p.cfg.NotesFile, Sizes: Sizes, Permission: p.permission(r.Context(), apiutil.UserFrom(r.Context())),
 	}
