@@ -4,7 +4,7 @@ import { useAuth } from "@/app/auth";
 import { PageContainer } from "@/app/Layout";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/Modal";
-import { Badge, Card, PageHeader } from "@/components/ui/Page";
+import { Badge, Card, PageHeader, Tabs } from "@/components/ui/Page";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { formatDateTime } from "@/lib/dates";
@@ -31,7 +31,9 @@ export function AlbumsPage() {
 
 function AlbumList({ status }: { status: WhccStatus }) {
   const { canEdit } = useAuth();
-  const albums = useAlbums();
+  const [params, setParams] = useSearchParams();
+  const showArchived = params.get("view") === "archived";
+  const albums = useAlbums(showArchived);
   const nav = useNavigate();
   const [creating, setCreating] = useState(false);
   return (
@@ -39,8 +41,12 @@ function AlbumList({ status }: { status: WhccStatus }) {
       <PageHeader title="Print albums" subtitle="Design family photo albums and stage them as orders with WHCC."
         actions={canEdit && <Button variant="primary" onClick={() => setCreating(true)}>+ New album</Button>} />
       <div className="mb-4"><NotConfiguredNotice status={status} /></div>
+      <div className="mb-4">
+        <Tabs tabs={[{ id: "active", label: "Albums" }, { id: "archived", label: "Archived" }]} value={showArchived ? "archived" : "active"}
+          onChange={(v) => setParams(v === "archived" ? { view: "archived" } : {}, { replace: true })} />
+      </div>
       {albums.isPending ? <LoadingState label="Loading albums…" /> : albums.isError ? <ErrorState error={albums.error} onRetry={() => albums.refetch()} /> : albums.data.length === 0 ? (
-        <EmptyState icon="❒" title="No albums yet" action={canEdit && <Button variant="primary" onClick={() => setCreating(true)}>Start an album</Button>}>
+        showArchived ? <EmptyState icon="❒" title="No archived albums">Archive an album to tidy it away while keeping it and its orders.</EmptyState> : <EmptyState icon="❒" title="No albums yet" action={canEdit && <Button variant="primary" onClick={() => setCreating(true)}>Start an album</Button>}>
           Pick a size and cover, choose photos, then lay the pages out in WHCC's editor.
         </EmptyState>
       ) : (
@@ -73,7 +79,7 @@ const EDITOR_RETURN: Record<string, { tone: "stone" | "amber" | "red"; text: str
 function AlbumDetail({ id, status }: { id: number; status: WhccStatus }) {
   const { canEdit } = useAuth();
   const album = useAlbum(id);
-  const { editorLink, remove, startOver } = useAlbumMutations();
+  const { editorLink, remove, startOver, archive } = useAlbumMutations();
   const qc = useQueryClient();
   const toast = useToast();
   const nav = useNavigate();
@@ -95,7 +101,13 @@ function AlbumDetail({ id, status }: { id: number; status: WhccStatus }) {
   if (album.isError) return <ErrorState error={album.error} onRetry={() => album.refetch()} title="Couldn't load this album" />;
   const a = album.data;
   const ed = EDITOR_STATE[a.editorState];
-  const canDesign = canEdit && status.keyConfigured && !!status.publicBaseUrl;
+  const archived = !!a.archivedAt;
+  const editable = canEdit && !archived; // archived albums are read-only
+  const canDesign = editable && status.keyConfigured && !!status.publicBaseUrl;
+  const setArchived = async (v: boolean) => {
+    setErr(null);
+    try { await archive.mutateAsync({ id: a.id, archived: v }); toast(v ? "Album archived" : "Album restored"); if (v) nav(ROOT); } catch (e) { setErr(e); }
+  };
 
   const openEditor = async () => {
     setErr(null);
@@ -114,8 +126,19 @@ function AlbumDetail({ id, status }: { id: number; status: WhccStatus }) {
     <>
       <nav className="mb-2 text-sm"><Link to={ROOT} className="text-brand-700 hover:underline dark:text-brand-300">← Print albums</Link></nav>
       <PageHeader title={a.title} subtitle={<>{sizeLabel(a.size)} album</>}
-        actions={canEdit && <><Button onClick={() => setEditing(true)}>Edit album</Button><Button variant="ghost" onClick={() => { setErr(null); setDeleting(true); }}>Delete</Button></>} />
+        actions={canEdit && (archived ? (
+          <Button onClick={() => setArchived(false)} loading={archive.isPending}>Unarchive</Button>
+        ) : (
+          <><Button onClick={() => setEditing(true)}>Edit album</Button>
+            <Button variant="ghost" onClick={() => setArchived(true)} loading={archive.isPending}>Archive</Button>
+            <Button variant="ghost" onClick={() => { setErr(null); setDeleting(true); }}>Delete</Button></>
+        ))} />
       <div className="space-y-6">
+        {archived && (
+          <Notice tone="stone" title="This album is archived">
+            It's kept with its orders but can't be changed. Order status still updates.{canEdit && " Unarchive it to edit, design or order again."}
+          </Notice>
+        )}
         {EDITOR_RETURN[returned] && <Notice tone={EDITOR_RETURN[returned].tone}>{EDITOR_RETURN[returned].text}</Notice>}
         <NotConfiguredNotice status={status} />
         <Card className="space-y-3">
@@ -124,7 +147,7 @@ function AlbumDetail({ id, status }: { id: number; status: WhccStatus }) {
               <h2 className="text-lg font-semibold">Design</h2>
               <Badge tone={ed.tone}>{ed.label}</Badge>
             </div>
-            {canEdit && (
+            {editable && (
               <Button variant={a.editorState === "finished" ? "secondary" : "primary"} onClick={openEditor} loading={editorLink.isPending} disabled={!canDesign}>
                 {a.editorState === "not_started" ? "Design in WHCC editor ↗" : "Open WHCC editor ↗"}
               </Button>
@@ -134,7 +157,7 @@ function AlbumDetail({ id, status }: { id: number; status: WhccStatus }) {
             Pages are laid out in WHCC's Album Editor, which opens in a new tab and brings you back here when you finish.
             {a.editorState === "finished" && " Opening it again un-finishes the design until you finish it again."}
           </p>
-          {canEdit && status.keyConfigured && !status.publicBaseUrl && (
+          {editable && status.keyConfigured && !status.publicBaseUrl && (
             <Notice>WHCC's editor needs this site's public https address. An administrator can set it in Settings → WHCC printing.</Notice>
           )}
           {err && !deleting && !restarting ? <InlineError error={err} /> : null}
@@ -145,14 +168,14 @@ function AlbumDetail({ id, status }: { id: number; status: WhccStatus }) {
           </dl>
           {a.notes && <p className="whitespace-pre-wrap text-sm">{a.notes}</p>}
           {a.configuredProductId && status.keyConfigured && <WhccDetails album={a} />}
-          {canEdit && a.configuredProductId && (
+          {editable && a.configuredProductId && (
             <div className="border-t border-stone-100 pt-3 text-sm dark:border-stone-800">
               <Button size="sm" variant="ghost" onClick={() => { setErr(null); setRestarting(true); }}>Start over at WHCC…</Button>
               <span className="ml-2 text-xs text-stone-500">Sends the album's current photos to a new, blank WHCC album.</span>
             </div>
           )}
         </Card>
-        <OrdersPanel album={a} canEdit={canEdit} permission={status.permission} keyConfigured={status.keyConfigured} accountName={status.accountName} />
+        <OrdersPanel album={a} canEdit={editable} permission={status.permission} keyConfigured={status.keyConfigured} accountName={status.accountName} />
       </div>
       <AlbumForm open={editing} onClose={() => setEditing(false)} album={a} />
       <ConfirmDialog open={restarting} title="Start this album over at WHCC?" confirmLabel="Start over" loading={startOver.isPending} onClose={() => setRestarting(false)}
@@ -163,7 +186,7 @@ function AlbumDetail({ id, status }: { id: number; status: WhccStatus }) {
       </ConfirmDialog>
       <ConfirmDialog open={deleting} title="Delete this album?" loading={remove.isPending} onClose={() => setDeleting(false)} error={err ? <InlineError error={err} /> : null}
         onConfirm={async () => { setErr(null); try { await remove.mutateAsync(a.id); toast("Album deleted"); nav(ROOT); } catch (e) { setErr(e); } }}>
-        <p>Its staged orders are deleted too. Albums with orders already sent to WHCC can't be deleted.</p>
+        <p>Its staged orders are deleted too. Albums with an order already sent to WHCC can't be deleted; archive them instead.</p>
       </ConfirmDialog>
     </>
   );

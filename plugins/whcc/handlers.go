@@ -200,9 +200,10 @@ func notFoundAs(err error, what string) error {
 }
 
 // @Summary		List albums
-// @Description	Requires any signed-in user (viewer or above). Requires the WHCC Albums plugin to be on (404 otherwise).
+// @Description	Active albums, or archived ones with archived=true. Requires any signed-in user (viewer or above). Requires the WHCC Albums plugin to be on (404 otherwise).
 // @Tags			WHCC albums
 // @Produce		json
+// @Param			archived	query	bool	false	"List archived albums instead"
 // @Success		200	{array}	whcc.Album
 // @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
 // @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
@@ -210,7 +211,7 @@ func notFoundAs(err error, what string) error {
 // @Security		BearerAuth
 // @Router			/v1/plugins/whcc/albums [get]
 func (p *Plugin) listAlbums(w http.ResponseWriter, r *http.Request) error {
-	list, err := p.repo.ListAlbums(r.Context())
+	list, err := p.repo.ListAlbums(r.Context(), r.URL.Query().Get("archived") == "true")
 	if err != nil {
 		return err
 	}
@@ -467,6 +468,9 @@ func (p *Plugin) editorLink(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if a.ArchivedAt != nil {
+		return errArchived
+	}
 	if err := p.requirePublicURL(); err != nil {
 		return err
 	}
@@ -597,6 +601,9 @@ func (p *Plugin) createOrder(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if a.ArchivedAt != nil {
+		return errArchived
+	}
 	var in OrderInput
 	if err := apiutil.Decode(r, &in); err != nil {
 		return err
@@ -645,6 +652,9 @@ func (p *Plugin) updateOrder(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if a.ArchivedAt != nil {
+		return errArchived
+	}
 	var in OrderInput
 	if err := apiutil.Decode(r, &in); err != nil {
 		return err
@@ -673,6 +683,9 @@ func (p *Plugin) deleteOrder(w http.ResponseWriter, r *http.Request) error {
 	o, a, err := p.orderFromPath(r)
 	if err != nil {
 		return err
+	}
+	if a.ArchivedAt != nil {
+		return errArchived
 	}
 	if err := p.repo.DeleteOrder(r.Context(), apiutil.ActorFrom(r.Context()), a, o.ID); err != nil {
 		return err
@@ -726,6 +739,9 @@ func (p *Plugin) prepareOrder(w http.ResponseWriter, r *http.Request) error {
 	o, a, err := p.orderFromPath(r)
 	if err != nil {
 		return err
+	}
+	if a.ArchivedAt != nil {
+		return errArchived
 	}
 	if o.IdempotencyKey != "" || o.State == StateSubmitted {
 		return store.ConflictError("this order has already been sent to WHCC")
@@ -871,6 +887,9 @@ func (p *Plugin) submitOrder(w http.ResponseWriter, r *http.Request) error {
 	o, a, err := p.orderFromPath(r)
 	if err != nil {
 		return err
+	}
+	if a.ArchivedAt != nil {
+		return errArchived
 	}
 	if o.State != StatePrepared || len(o.request.Items) == 0 {
 		return store.ConflictError("only a prepared order can be placed; prepare it again first")

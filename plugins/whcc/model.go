@@ -68,8 +68,10 @@ type Album struct {
 	whccSnapshot      CreatedSnapshot
 	EditorState       string     `json:"editorState"` // not_started, in_editor, finished
 	EditorFinishedAt  *time.Time `json:"editorFinishedAt"`
-	CreatedAt         time.Time  `json:"createdAt"`
-	UpdatedAt         time.Time  `json:"updatedAt"`
+	// ArchivedAt is set while the album is archived (hidden from the main list, read-only).
+	ArchivedAt *time.Time `json:"archivedAt"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	UpdatedAt  time.Time  `json:"updatedAt"`
 }
 
 // AlbumInput holds an album's editable fields.

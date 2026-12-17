@@ -238,6 +238,9 @@ func (p *Plugin) startOver(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if a.ArchivedAt != nil {
+		return errArchived
+	}
 	out, err := p.repo.StartOver(r.Context(), apiutil.ActorFrom(r.Context()), a.ID)
 	if err != nil {
 		return err
@@ -359,6 +362,50 @@ func (p *Plugin) albumDetails(w http.ResponseWriter, r *http.Request) error {
 		} else if auth := (*whccapi.AuthError)(nil); errors.Is(err, whccapi.ErrMissingKey) || errors.As(err, &auth) {
 			return whccErr(err)
 		}
+	}
+	return apiutil.OK(w, out)
+}
+
+// ---- archiving ---------------------------------------------------------------------
+
+// @Summary		Archive an album
+// @Description	Hides the album from the main list and makes it read-only (no editing, designing or ordering). The album and its orders, including ones sent to WHCC, are kept. Order status keeps updating. Requires the editor or admin role. Requires the WHCC Albums plugin to be on (404 otherwise).
+// @Tags			WHCC albums
+// @Produce		json
+// @Param			id	path		int	true	"Album ID"
+// @Success		200	{object}	whcc.Album
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Not found, or the plugin is turned off"
+// @Security		BearerAuth
+// @Router			/v1/plugins/whcc/albums/{id}/archive [post]
+func (p *Plugin) archiveAlbum(w http.ResponseWriter, r *http.Request) error {
+	return p.setArchived(w, r, true)
+}
+
+// @Summary		Unarchive an album
+// @Description	Returns an archived album to the main list and makes it editable again. Requires the editor or admin role. Requires the WHCC Albums plugin to be on (404 otherwise).
+// @Tags			WHCC albums
+// @Produce		json
+// @Param			id	path		int	true	"Album ID"
+// @Success		200	{object}	whcc.Album
+// @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
+// @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
+// @Failure		404	{object}	apiutil.ErrorResponse	"Not found, or the plugin is turned off"
+// @Security		BearerAuth
+// @Router			/v1/plugins/whcc/albums/{id}/unarchive [post]
+func (p *Plugin) unarchiveAlbum(w http.ResponseWriter, r *http.Request) error {
+	return p.setArchived(w, r, false)
+}
+
+func (p *Plugin) setArchived(w http.ResponseWriter, r *http.Request, archived bool) error {
+	a, err := p.albumFromPath(r)
+	if err != nil {
+		return err
+	}
+	out, err := p.repo.SetArchived(r.Context(), apiutil.ActorFrom(r.Context()), a.ID, archived)
+	if err != nil {
+		return err
 	}
 	return apiutil.OK(w, out)
 }

@@ -475,6 +475,41 @@ func TestRestrictedUsersEditButCannotPlaceOrders(t *testing.T) {
 	if code, b := olive.do("POST", fmt.Sprintf("/api/v1/plugins/whcc/albums/%d/start-over", a.ID), map[string]bool{"confirm": true}, nil); code != 409 {
 		t.Fatalf("start over after an order was sent: %d %s", code, b)
 	}
+	// It can be archived instead: hidden from the list, read-only, kept with its orders.
+	albumPath := fmt.Sprintf("/api/v1/plugins/whcc/albums/%d", a.ID)
+	e.login("vera", "vera-pass-1").must("POST", albumPath+"/archive", nil, nil, 403)
+	var arch struct{ ArchivedAt *string }
+	olive.must("POST", albumPath+"/archive", nil, &arch, 200)
+	if arch.ArchivedAt == nil {
+		t.Fatal("not archived")
+	}
+	var active, archived []album
+	olive.must("GET", "/api/v1/plugins/whcc/albums", nil, &active, 200)
+	olive.must("GET", "/api/v1/plugins/whcc/albums?archived=true", nil, &archived, 200)
+	if len(active) != 0 || len(archived) != 1 || archived[0].ID != a.ID {
+		t.Fatalf("lists: active %d archived %d", len(active), len(archived))
+	}
+	for _, c := range []struct {
+		method, path string
+		body         any
+	}{
+		{"PUT", albumPath, map[string]any{"title": "Wedding", "size": "10x10"}}, {"POST", albumPath + "/editor-link", nil},
+		{"POST", albumPath + "/start-over", map[string]bool{"confirm": true}}, {"POST", albumPath + "/orders", map[string]any{"recipient": addr}},
+		{"POST", fmt.Sprintf("/api/v1/plugins/whcc/orders/%d/prepare", list[0].ID), nil},
+	} {
+		if code, b := olive.do(c.method, c.path, c.body, nil); code != 409 {
+			t.Fatalf("%s %s on an archived album: %d %s", c.method, c.path, code, b)
+		}
+	}
+	olive.must("GET", albumPath+"/orders", nil, &list, 200) // still readable
+	olive.must("POST", albumPath+"/unarchive", nil, &arch, 200)
+	if arch.ArchivedAt != nil {
+		t.Fatal("still archived")
+	}
+	olive.must("GET", "/api/v1/plugins/whcc/albums", nil, &active, 200)
+	if len(active) != 1 {
+		t.Fatal("unarchived album missing from the list")
+	}
 	_, statusBody := admin.do("GET", "/api/v1/plugins/whcc/status", nil, nil)
 	if strings.Contains(string(statusBody), "sk_test_local_fake") || strings.Contains(string(statusBody), webhookSecret) {
 		t.Fatal("status leaks a secret")

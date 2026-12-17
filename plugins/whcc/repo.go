@@ -41,15 +41,15 @@ func notFound(err error) error {
 // ---- albums -------------------------------------------------------------------
 
 const albumCols = `id, title, size, cover_template, options, photo_media_ids, notes, configured_product_id,
-	editor_state, editor_finished_at, created_at, updated_at, sent_photo_media_ids, whcc_snapshot`
+	editor_state, editor_finished_at, created_at, updated_at, sent_photo_media_ids, whcc_snapshot, archived_at`
 
 func scanAlbum(s scanner) (*Album, error) {
 	a := &Album{}
 	var opts, photos, sent, snap string
-	var finished sql.NullInt64
+	var finished, archived sql.NullInt64
 	var c, u int64
 	if err := s.Scan(&a.ID, &a.Title, &a.Size, &a.CoverTemplate, &opts, &photos, &a.Notes, &a.ConfiguredProductID,
-		&a.EditorState, &finished, &c, &u, &sent, &snap); err != nil {
+		&a.EditorState, &finished, &c, &u, &sent, &snap, &archived); err != nil {
 		return nil, notFound(err)
 	}
 	_ = json.Unmarshal([]byte(opts), &a.Options)
@@ -69,6 +69,7 @@ func scanAlbum(s scanner) (*Album, error) {
 		a.SizeLabel = sz.Label
 	}
 	a.EditorFinishedAt = unixPtr(finished)
+	a.ArchivedAt = unixPtr(archived)
 	a.CreatedAt, a.UpdatedAt = time.Unix(c, 0).UTC(), time.Unix(u, 0).UTC()
 	return a, nil
 }
@@ -77,8 +78,13 @@ func (r *repo) GetAlbum(ctx context.Context, id int64) (*Album, error) {
 	return scanAlbum(r.db.QueryRow(ctx, `SELECT `+albumCols+` FROM plg_whcc_album WHERE id = ?`, id))
 }
 
-func (r *repo) ListAlbums(ctx context.Context) ([]*Album, error) {
-	rows, err := r.db.Query(ctx, `SELECT `+albumCols+` FROM plg_whcc_album ORDER BY updated_at DESC, id DESC`)
+// ListAlbums lists active albums, or archived ones when archived is true.
+func (r *repo) ListAlbums(ctx context.Context, archived bool) ([]*Album, error) {
+	cond := "archived_at IS NULL"
+	if archived {
+		cond = "archived_at IS NOT NULL"
+	}
+	rows, err := r.db.Query(ctx, `SELECT `+albumCols+` FROM plg_whcc_album WHERE `+cond+` ORDER BY updated_at DESC, id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -141,6 +147,9 @@ func (r *repo) UpdateAlbum(ctx context.Context, actor store.Actor, id int64, in 
 		before, err := scanAlbum(tx.QueryRowContext(ctx, `SELECT `+albumCols+` FROM plg_whcc_album WHERE id = ?`, id))
 		if err != nil {
 			return err
+		}
+		if before.ArchivedAt != nil {
+			return errArchived
 		}
 		if before.ConfiguredProductID != "" && before.Size != in.Size {
 			return &store.ValidationError{Message: "This album has already been opened in WHCC's editor, so its size can no longer change. Change the size in WHCC's editor, or start the album over at WHCC.",
@@ -232,6 +241,42 @@ func (r *repo) SetConfiguredProduct(ctx context.Context, actor store.Actor, id i
 		}
 		return audit(albumAudit(store.ActionUpdate, a, nil, "Created the album at WHCC ("+cpID+")"))
 	})
+}
+
+// errArchived refuses changes to an archived album.
+var errArchived = store.ConflictError("this album is archived; unarchive it to change it")
+
+// SetArchived archives or unarchives an album. Archiving keeps the album and its
+// orders (including ones sent to WHCC) and makes it read-only.
+func (r *repo) SetArchived(ctx context.Context, actor store.Actor, id int64, archived bool) (*Album, error) {
+	var out *Album
+	err := r.db.WriteTx(ctx, actor, func(tx *sql.Tx, audit func(store.AuditEntry) error) error {
+		before, err := scanAlbum(tx.QueryRowContext(ctx, `SELECT `+albumCols+` FROM plg_whcc_album WHERE id = ?`, id))
+		if err != nil {
+			return err
+		}
+		if (before.ArchivedAt != nil) == archived {
+			out = before
+			return nil
+		}
+		var at any
+		if archived {
+			at = time.Now().Unix()
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE plg_whcc_album SET archived_at = ?, updated_by_user_id = ?, updated_at = ? WHERE id = ?`,
+			at, nullID(actor.UserID), time.Now().Unix(), id); err != nil {
+			return err
+		}
+		if out, err = scanAlbum(tx.QueryRowContext(ctx, `SELECT `+albumCols+` FROM plg_whcc_album WHERE id = ?`, id)); err != nil {
+			return err
+		}
+		summary := "Archived the album"
+		if !archived {
+			summary = "Unarchived the album"
+		}
+		return audit(albumAudit(store.ActionUpdate, out, nil, summary))
+	})
+	return out, err
 }
 
 // StartOver forgets the album's WHCC item so the next "Design in WHCC editor"

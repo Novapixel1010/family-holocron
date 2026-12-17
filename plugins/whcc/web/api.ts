@@ -61,6 +61,8 @@ export interface Album {
   sentPhotoMediaIds: number[];
   editorState: EditorState;
   editorFinishedAt: string | null;
+  /** Set while archived: hidden from the main list and read-only. */
+  archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -189,7 +191,8 @@ export interface SubscriptionInfo {
 
 export const useWhccStatus = () => useQuery({ queryKey: ["whcc", "status"], queryFn: () => api.get<WhccStatus>(`${BASE}/status`) });
 
-export const useAlbums = () => useQuery({ queryKey: ["whcc", "albums"], queryFn: () => api.get<Album[]>(`${BASE}/albums`) });
+export const useAlbums = (archived = false) =>
+  useQuery({ queryKey: ["whcc", "albums", archived], queryFn: () => api.get<Album[]>(`${BASE}/albums${archived ? "?archived=true" : ""}`) });
 
 export const useAlbum = (id: number) => useQuery({ queryKey: ["whcc", "album", id], queryFn: () => api.get<Album>(`${BASE}/albums/${id}`) });
 
@@ -223,6 +226,7 @@ export function useAlbumMutations() {
     create: useMutation({ mutationFn: (in_: AlbumInput) => api.post<Album>(`${BASE}/albums`, in_), onSuccess: done }),
     update: useMutation({ mutationFn: ({ id, input }: { id: number; input: AlbumInput }) => api.put<Album>(`${BASE}/albums/${id}`, input), onSuccess: done }),
     remove: useMutation({ mutationFn: (id: number) => api.del(`${BASE}/albums/${id}`), onSuccess: done }),
+    archive: useMutation({ mutationFn: ({ id, archived }: { id: number; archived: boolean }) => api.post<Album>(`${BASE}/albums/${id}/${archived ? "archive" : "unarchive"}`, {}), onSuccess: done }),
     startOver: useMutation({ mutationFn: (id: number) => api.post<Album>(`${BASE}/albums/${id}/start-over`, { confirm: true }), onSuccess: done }),
     // The editor link is a credential: returned to the caller only, never cached.
     editorLink: useMutation({ mutationFn: (id: number) => api.post<{ url: string; configuredProductId: string }>(`${BASE}/albums/${id}/editor-link`, {}), onSuccess: done }),

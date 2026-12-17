@@ -3718,7 +3718,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires any signed-in user (viewer or above). Requires the WHCC Albums plugin to be on (404 otherwise).",
+                "description": "Active albums, or archived ones with archived=true. Requires any signed-in user (viewer or above). Requires the WHCC Albums plugin to be on (404 otherwise).",
                 "produces": [
                     "application/json"
                 ],
@@ -3726,6 +3726,14 @@
                     "WHCC albums"
                 ],
                 "summary": "List albums",
+                "parameters": [
+                    {
+                        "type": "boolean",
+                        "description": "List archived albums instead",
+                        "name": "archived",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -4008,6 +4016,58 @@
                     },
                     "409": {
                         "description": "The album has a submitted order",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/plugins/whcc/albums/{id}/archive": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Hides the album from the main list and makes it read-only (no editing, designing or ordering). The album and its orders, including ones sent to WHCC, are kept. Order status keeps updating. Requires the editor or admin role. Requires the WHCC Albums plugin to be on (404 otherwise).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "WHCC albums"
+                ],
+                "summary": "Archive an album",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Album ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/whcc.Album"
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in, or the access token is invalid, revoked or expired",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed for your role, or a temporary password must be changed first",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or the plugin is turned off",
                         "schema": {
                             "$ref": "#/definitions/apiutil.ErrorResponse"
                         }
@@ -4301,6 +4361,58 @@
                     },
                     "409": {
                         "description": "Not at WHCC yet, or an order was already sent",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/plugins/whcc/albums/{id}/unarchive": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns an archived album to the main list and makes it editable again. Requires the editor or admin role. Requires the WHCC Albums plugin to be on (404 otherwise).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "WHCC albums"
+                ],
+                "summary": "Unarchive an album",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Album ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/whcc.Album"
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in, or the access token is invalid, revoked or expired",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed for your role, or a temporary password must be changed first",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or the plugin is turned off",
                         "schema": {
                             "$ref": "#/definitions/apiutil.ErrorResponse"
                         }
@@ -8461,6 +8573,10 @@
         "whcc.Album": {
             "type": "object",
             "properties": {
+                "archivedAt": {
+                    "description": "ArchivedAt is set while the album is archived (hidden from the main list, read-only).",
+                    "type": "string"
+                },
                 "configuredProductId": {
                     "type": "string"
                 },

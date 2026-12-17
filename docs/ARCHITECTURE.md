@@ -349,7 +349,7 @@ notes line per call (method, path, status, IDs; never the key or a signing secre
 
 Tables:
 
-- `plg_whcc_album`: title, size (`10x10|11x14_h|11x14_v|12x12|9x12_h|9x12_v`), `cover_template` (`.psd`) and options (API only; the UI leaves these to WHCC's editor), photo media ids, the WHCC `configured_product_id` (created once, so the design survives; only an explicit start-over replaces it), `sent_photo_media_ids` (WHCC's API can't add photos to an existing album, so photos are fixed once it exists), `whcc_snapshot` (the choices, price and proof link from WHCC's create response, which its status read doesn't repeat), and `editor_state` (`not_started|in_editor|finished`) with a hashed, single-use editor return token.
+- `plg_whcc_album`: title, size (`10x10|11x14_h|11x14_v|12x12|9x12_h|9x12_v`), `cover_template` (`.psd`) and options (API only; the UI leaves these to WHCC's editor), photo media ids, the WHCC `configured_product_id` (created once, so the design survives; only an explicit start-over replaces it), `sent_photo_media_ids` (WHCC's API can't add photos to an existing album, so photos are fixed once it exists), `whcc_snapshot` (the choices, price and proof link from WHCC's create response, which its status read doesn't repeat), `editor_state` (`not_started|in_editor|finished`) with a hashed, single-use editor return token, and `archived_at`.
 - `plg_whcc_order_prep` (WhccOrderPrep): `state` (`draft|prepared|submitted|failed`), quantity, recipient, shipping, catalog and pricing snapshots, validation, assets, the reserved `Idempotency-Key`, the submission id and status, orders, last event, error, and who prepared and submitted it.
 - `plg_whcc_order_block`: one row per user restricted from placing orders.
 - `plg_whcc_event`: received events, unique on (confirmation id, sequence, type).
@@ -364,6 +364,7 @@ Routes under `/api/v1/plugins/whcc/`:
 | `GET/POST /albums`, `GET/PUT/DELETE /albums/{id}` | the size is fixed once the WHCC item exists; delete is refused once an order was sent |
 | `POST /albums/{id}/editor-link` | returns WHCC's editor URL (a credential: not logged or stored) |
 | `GET /albums/{id}/whcc-details` | the create-time choices and price, plus a fresh status read and a product-only calculate (current name, price, ready or not) |
+| `POST /albums/{id}/archive`, `POST /albums/{id}/unarchive` | archived albums leave the main list (`GET /albums?archived=true` lists them) and are read-only (`409` on edits, the editor, start-over and order changes); orders, including sent ones, are kept and their status still updates |
 | `POST /albums/{id}/start-over` | `{"confirm": true}`; forgets the WHCC item so the next editor open creates a new one with the current photos and size (the old layout isn't carried over); refused once an order was sent |
 | `GET /editor-return` | public; checks the one-time token, marks the design finished |
 | `GET/POST /albums/{id}/orders`, `PUT/DELETE /orders/{id}` | editing a sent order is refused |

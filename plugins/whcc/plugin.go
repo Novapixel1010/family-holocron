@@ -198,6 +198,8 @@ func (p *Plugin) Routes() []plugin.Route {
 		{Method: "DELETE", Path: "/albums/{id}", Access: apiutil.Editor, Handler: p.deleteAlbum},
 		{Method: "POST", Path: "/albums/{id}/editor-link", Access: apiutil.Editor, Handler: p.editorLink},
 		{Method: "POST", Path: "/albums/{id}/start-over", Access: apiutil.Editor, Handler: p.startOver},
+		{Method: "POST", Path: "/albums/{id}/archive", Access: apiutil.Editor, Handler: p.archiveAlbum},
+		{Method: "POST", Path: "/albums/{id}/unarchive", Access: apiutil.Editor, Handler: p.unarchiveAlbum},
 		{Method: "GET", Path: "/albums/{id}/whcc-details", Access: apiutil.Viewer, Handler: p.albumDetails},
 		{Method: "GET", Path: "/editor-return", Access: apiutil.Public, Handler: p.editorReturn},
 		{Method: "GET", Path: "/albums/{id}/orders", Access: apiutil.Viewer, Handler: p.listOrders},
