@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { ApiError } from "@/api/client";
+import { TextInput } from "@/components/ui/Field";
 import { useAuth } from "@/app/auth";
 import { Button } from "@/components/ui/Button";
 import { Badge, Card } from "@/components/ui/Page";
 import { ErrorState, errorMessage, InlineError, LoadingState } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { userLabel } from "@/lib/format";
-import { useRestrictions, useSetRestriction, useSubscription, useSubscriptionMutations, useWhccStatus, type WhccStatus } from "./api";
+import { useRestrictions, useSaveWhccSettings, useSetRestriction, useSubscription, useSubscriptionMutations, useWhccSettings, useWhccStatus, type WhccStatus } from "./api";
 import { Notice, StatusDot } from "./shared";
 
 /** Settings → WHCC printing (admins only; the server enforces it too). */
@@ -16,6 +18,7 @@ export function WhccSettings() {
       {status.isPending ? <Card><LoadingState /></Card> : status.isError ? <Card><ErrorState error={status.error} onRetry={() => status.refetch()} /></Card> : (
         <>
           <ConfigCard s={status.data} />
+          <AddressCard />
           <RestrictionsCard />
           <EventsCard s={status.data} />
         </>
@@ -28,21 +31,55 @@ function ConfigCard({ s }: { s: WhccStatus }) {
   return (
     <Card>
       <h2 className="font-semibold">WHCC connection</h2>
-      <p className="mb-4 mt-1 text-sm text-stone-500">Set on the server as environment variables. Values are never shown here.</p>
+      <p className="mb-4 mt-1 text-sm text-stone-500">Secrets are set on the server as environment variables (or in its <code className="font-mono text-xs">.env</code> file), so they stay out of the database and its backups. Their values are never shown here.</p>
       <div className="space-y-2">
         <StatusDot ok={s.keyConfigured && !s.stopped}>
           API key <code className="font-mono text-xs">{s.keyEnv}</code>: {s.stopped ? <strong>rejected by WHCC — calls stopped</strong> : s.keyConfigured ? "present" : "missing"}
         </StatusDot>
         <StatusDot ok>Host: WHCC test host <code className="font-mono text-xs">{s.testHost}</code> (orders are never sent to the live host)</StatusDot>
-        <StatusDot ok={!!s.publicBaseUrl}>
-          Public address <code className="font-mono text-xs">{s.publicUrlEnv}</code>: {s.publicBaseUrl ? <code className="font-mono text-xs">{s.publicBaseUrl}</code> : "not set (needed for WHCC's editor, photos and order events)"}
-        </StatusDot>
         <StatusDot ok={s.webhookSecretSet}>
           Event signing secret <code className="font-mono text-xs">{s.webhookSecretEnv}</code>: {s.webhookSecretSet ? "present" : "missing (order status events are refused)"}
         </StatusDot>
         <StatusDot ok>API call notes: <code className="font-mono text-xs break-all">{s.notesFile}</code> (method, path, status and IDs only)</StatusDot>
       </div>
       {s.stopped && <div className="mt-3"><Notice tone="red">{s.stopped}</Notice></div>}
+    </Card>
+  );
+}
+
+function AddressCard() {
+  const settings = useWhccSettings();
+  const save = useSaveWhccSettings();
+  const toast = useToast();
+  const [value, setValue] = useState("");
+  const [err, setErr] = useState<unknown>(null);
+  useEffect(() => { if (settings.data) setValue(settings.data.publicBaseUrl); }, [settings.data]);
+  const fieldErr = err instanceof ApiError ? err.fields.publicBaseUrl : undefined;
+  return (
+    <Card>
+      <h2 className="font-semibold">Public address</h2>
+      <p className="mb-4 mt-1 text-sm text-stone-500">
+        This server's address on the internet, starting with https://. WHCC's editor sends people back to it, WHCC fetches album photos from it,
+        and order status events are delivered to it.
+      </p>
+      {settings.isPending ? <LoadingState /> : settings.isError ? <ErrorState error={settings.error} onRetry={() => settings.refetch()} /> : settings.data.publicUrlFromEnv ? (
+        <StatusDot ok>
+          <code className="font-mono text-xs break-all">{settings.data.publicBaseUrl}</code> — set by <code className="font-mono text-xs">{settings.data.publicUrlEnv}</code> on the server. Change or remove it there to edit it here.
+        </StatusDot>
+      ) : (
+        <form className="flex flex-col gap-2 sm:flex-row sm:items-start" onSubmit={async (e) => {
+          e.preventDefault();
+          setErr(null);
+          try { await save.mutateAsync(value); toast(value.trim() ? "Public address saved" : "Public address cleared"); } catch (x) { setErr(x); }
+        }}>
+          <div className="flex-1">
+            <TextInput label="Public https address" type="url" inputMode="url" placeholder="https://family.example.com" value={value} error={fieldErr}
+              hint="Leave empty to turn off WHCC's editor, photo links and order events." onChange={(e) => setValue(e.target.value)} />
+          </div>
+          <Button type="submit" variant="primary" className="sm:mt-6" loading={save.isPending} disabled={value.trim().replace(/\/$/, "") === settings.data.publicBaseUrl}>Save</Button>
+        </form>
+      )}
+      {err && !fieldErr ? <div className="mt-2"><InlineError error={err} /></div> : null}
     </Card>
   );
 }
@@ -115,7 +152,10 @@ function EventsCard({ s }: { s: WhccStatus }) {
         WHCC tells this app when an order is accepted, rejected, shipped or cancelled. One subscription serves the whole account and is reused; it's never made per order.
       </p>
       {!ready ? (
-        <Notice tone="stone">Needs the API key, a public https address and the event signing secret (see above). Until then use “Refresh status” on an order.</Notice>
+        <Notice tone="stone">
+          Needs the API key, the public address and <code className="font-mono">{s.webhookSecretEnv}</code>. That secret is one you make up (32–255 characters, no spaces, e.g. from <code className="font-mono">openssl rand -base64 48</code>); this button then registers it with WHCC.
+          Until then use “Refresh status” on an order.
+        </Notice>
       ) : sub.isPending ? <LoadingState /> : sub.isError ? <InlineError error={sub.error} /> : (
         <div className="space-y-3 text-sm">
           <p>Callback: <code className="font-mono text-xs break-all">{sub.data.callbackUri}</code></p>

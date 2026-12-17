@@ -4071,7 +4071,7 @@
                         }
                     },
                     "409": {
-                        "description": "WHCC_PUBLIC_BASE_URL isn't set",
+                        "description": "The public https address isn't set",
                         "schema": {
                             "$ref": "#/definitions/apiutil.ErrorResponse"
                         }
@@ -4225,6 +4225,152 @@
                     },
                     "422": {
                         "description": "Validation failed; see error.fields",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/plugins/whcc/albums/{id}/start-over": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "WHCC's API can't add photos to an album that already exists at WHCC. This forgets the album's WHCC item, so the next \"Design in WHCC editor\" creates a new one with the album's current size and photos. The layout done in WHCC's editor is not carried over. Refused once an order for the album was sent to WHCC; staged orders go back to draft. Requires the editor or admin role. Requires the WHCC Albums plugin to be on (404 otherwise).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "WHCC albums"
+                ],
+                "summary": "Start an album over at WHCC",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Album ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Confirmation",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/whcc.StartOverRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/whcc.Album"
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed request or not confirmed",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in, or the access token is invalid, revoked or expired",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed for your role, or a temporary password must be changed first",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or the plugin is turned off",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Not at WHCC yet, or an order was already sent",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/plugins/whcc/albums/{id}/whcc-details": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The album's item at WHCC: the choices and price it was created with, and a fresh read of its status, outstanding checks and current price (calculate without an address, so product only, before shipping and tax; nothing is created or ordered). Requires any signed-in user (viewer or above). Requires the WHCC Albums plugin to be on (404 otherwise).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "WHCC albums"
+                ],
+                "summary": "Album details from WHCC",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Album ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/whcc.AlbumDetails"
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in, or the access token is invalid, revoked or expired",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed for your role, or a temporary password must be changed first",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or the plugin is turned off",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "The album isn't at WHCC yet",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "WHCC refused the key or the request",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "WHCC isn't configured on this server",
                         "schema": {
                             "$ref": "#/definitions/apiutil.ErrorResponse"
                         }
@@ -4916,6 +5062,122 @@
                     },
                     "404": {
                         "description": "Not found, or the plugin is turned off",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/plugins/whcc/settings": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The plugin's non-secret settings. The API key and the event signing secret are set on the server's environment only and are never returned. Admin only. Requires the WHCC Albums plugin to be on (404 otherwise).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "WHCC albums"
+                ],
+                "summary": "WHCC plugin settings",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/whcc.SettingsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in, or the access token is invalid, revoked or expired",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed for your role, or a temporary password must be changed first",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or the plugin is turned off",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Sets this server's public https address, used for WHCC's editor return, photo links and order events. Refused while WHCC_PUBLIC_BASE_URL sets it. Admin only. Requires the WHCC Albums plugin to be on (404 otherwise).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "WHCC albums"
+                ],
+                "summary": "Change WHCC plugin settings",
+                "parameters": [
+                    {
+                        "description": "Settings",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/whcc.SettingsInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/whcc.SettingsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed request",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in, or the access token is invalid, revoked or expired",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed for your role, or a temporary password must be changed first",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or the plugin is turned off",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Set by the server's environment",
+                        "schema": {
+                            "$ref": "#/definitions/apiutil.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Not an https:// address",
                         "schema": {
                             "$ref": "#/definitions/apiutil.ErrorResponse"
                         }
@@ -8231,6 +8493,13 @@
                         "type": "integer"
                     }
                 },
+                "sentPhotoMediaIds": {
+                    "description": "SentPhotoMediaIDs are the photos sent to WHCC with the album's create; WHCC's\nAPI can't add more later (upload them in WHCC's editor instead).",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
                 "size": {
                     "type": "string"
                 },
@@ -8242,6 +8511,65 @@
                 },
                 "updatedAt": {
                     "type": "string"
+                }
+            }
+        },
+        "whcc.AlbumDetails": {
+            "type": "object",
+            "properties": {
+                "checkedAt": {
+                    "type": "string"
+                },
+                "configuredProductId": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdPrice": {
+                    "description": "CreatedPrice is the price WHCC reported when the album was created.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/whccapi.Money"
+                        }
+                    ]
+                },
+                "issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/whcc.DetailIssue"
+                    }
+                },
+                "productName": {
+                    "description": "ProductName is WHCC's display name, e.g. \"10×10 Album\".",
+                    "type": "string"
+                },
+                "proofUrl": {
+                    "description": "ProofURL is WHCC's proof page for the design, when WHCC offered one.",
+                    "type": "string"
+                },
+                "selections": {
+                    "description": "Selections are the choices reported when the album was created at WHCC; the editor can change them since.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/whcc.DetailLine"
+                    }
+                },
+                "status": {
+                    "description": "Status is WHCC's item status: processing, awaiting-editor, failed (not finished yet), ready or not-found.",
+                    "type": "string"
+                },
+                "unitPrice": {
+                    "description": "UnitPrice is the current price of one album (before shipping and tax), including changes made in the editor.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/whccapi.Money"
+                        }
+                    ]
+                },
+                "validForOrder": {
+                    "description": "ValidForOrder is WHCC's verdict on whether the design can be ordered.",
+                    "type": "boolean"
                 }
             }
         },
@@ -8315,6 +8643,28 @@
                     "items": {
                         "$ref": "#/definitions/whcc.SizeInfo"
                     }
+                }
+            }
+        },
+        "whcc.DetailIssue": {
+            "type": "object",
+            "properties": {
+                "level": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                }
+            }
+        },
+        "whcc.DetailLine": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "string"
                 }
             }
         },
@@ -8495,6 +8845,31 @@
                 }
             }
         },
+        "whcc.SettingsInput": {
+            "type": "object",
+            "properties": {
+                "publicBaseUrl": {
+                    "description": "PublicBaseURL is an https:// address, or \"\" to clear it.",
+                    "type": "string"
+                }
+            }
+        },
+        "whcc.SettingsResponse": {
+            "type": "object",
+            "properties": {
+                "publicBaseUrl": {
+                    "description": "PublicBaseURL is where WHCC's editor returns, fetches photos and sends events.",
+                    "type": "string"
+                },
+                "publicUrlEnv": {
+                    "type": "string"
+                },
+                "publicUrlFromEnv": {
+                    "description": "PublicURLFromEnv is true when WHCC_PUBLIC_BASE_URL sets it (it can't be changed here then).",
+                    "type": "boolean"
+                }
+            }
+        },
         "whcc.SizeInfo": {
             "type": "object",
             "properties": {
@@ -8530,6 +8905,15 @@
                 }
             }
         },
+        "whcc.StartOverRequest": {
+            "type": "object",
+            "properties": {
+                "confirm": {
+                    "description": "Confirm must be true: the layout done in WHCC's editor is not carried over.",
+                    "type": "boolean"
+                }
+            }
+        },
         "whcc.StatusResponse": {
             "type": "object",
             "properties": {
@@ -8550,6 +8934,9 @@
                 },
                 "publicUrlEnv": {
                     "type": "string"
+                },
+                "publicUrlFromEnv": {
+                    "type": "boolean"
                 },
                 "sizes": {
                     "type": "array",
@@ -8712,6 +9099,18 @@
                 },
                 "width": {
                     "type": "number"
+                }
+            }
+        },
+        "whccapi.Money": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "string",
+                    "example": "98.00"
                 }
             }
         }

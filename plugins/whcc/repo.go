@@ -41,19 +41,24 @@ func notFound(err error) error {
 // ---- albums -------------------------------------------------------------------
 
 const albumCols = `id, title, size, cover_template, options, photo_media_ids, notes, configured_product_id,
-	editor_state, editor_finished_at, created_at, updated_at`
+	editor_state, editor_finished_at, created_at, updated_at, sent_photo_media_ids, whcc_snapshot`
 
 func scanAlbum(s scanner) (*Album, error) {
 	a := &Album{}
-	var opts, photos string
+	var opts, photos, sent, snap string
 	var finished sql.NullInt64
 	var c, u int64
 	if err := s.Scan(&a.ID, &a.Title, &a.Size, &a.CoverTemplate, &opts, &photos, &a.Notes, &a.ConfiguredProductID,
-		&a.EditorState, &finished, &c, &u); err != nil {
+		&a.EditorState, &finished, &c, &u, &sent, &snap); err != nil {
 		return nil, notFound(err)
 	}
 	_ = json.Unmarshal([]byte(opts), &a.Options)
 	_ = json.Unmarshal([]byte(photos), &a.PhotoMediaIDs)
+	_ = json.Unmarshal([]byte(sent), &a.SentPhotoMediaIDs)
+	_ = json.Unmarshal([]byte(snap), &a.whccSnapshot)
+	if a.SentPhotoMediaIDs == nil {
+		a.SentPhotoMediaIDs = []int64{}
+	}
 	if a.Options == nil {
 		a.Options = map[string]any{}
 	}
@@ -138,8 +143,14 @@ func (r *repo) UpdateAlbum(ctx context.Context, actor store.Actor, id int64, in 
 			return err
 		}
 		if before.ConfiguredProductID != "" && before.Size != in.Size {
-			return &store.ValidationError{Message: "This album has already been opened in WHCC's editor, so its size can no longer change. Change the size in WHCC's editor, or create a new album.",
+			return &store.ValidationError{Message: "This album has already been opened in WHCC's editor, so its size can no longer change. Change the size in WHCC's editor, or start the album over at WHCC.",
 				Fields: map[string]string{"size": "can't change after the album was opened in WHCC's editor"}}
+		}
+		// WHCC's API can't add photos to an album that already exists there, so a
+		// changed selection would silently never reach the editor.
+		if before.ConfiguredProductID != "" && !sameIDs(before.PhotoMediaIDs, in.PhotoMediaIDs) {
+			return &store.ValidationError{Message: "This album's photos were already sent to WHCC. Upload more photos inside WHCC's editor, or start the album over at WHCC.",
+				Fields: map[string]string{"photoMediaIds": "can't change after the album was opened in WHCC's editor"}}
 		}
 		opts, _ := json.Marshal(in.Options)
 		photos, _ := json.Marshal(in.PhotoMediaIDs)
@@ -182,11 +193,33 @@ func (r *repo) DeleteAlbum(ctx context.Context, actor store.Actor, id int64) err
 	})
 }
 
-// SetConfiguredProduct records the WHCC configured product created for the album.
-func (r *repo) SetConfiguredProduct(ctx context.Context, actor store.Actor, id int64, cpID string) error {
+func sameIDs(a, b []int64) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	seen := map[int64]bool{}
+	for _, x := range a {
+		seen[x] = true
+	}
+	for _, x := range b {
+		if !seen[x] {
+			return false
+		}
+	}
+	return true
+}
+
+// SetConfiguredProduct records the WHCC configured product created for the album
+// and the photos that were sent with it.
+func (r *repo) SetConfiguredProduct(ctx context.Context, actor store.Actor, id int64, cpID string, sent []int64, snap CreatedSnapshot) error {
+	if sent == nil {
+		sent = []int64{}
+	}
+	sentJSON, _ := json.Marshal(sent)
+	snapJSON, _ := json.Marshal(snap)
 	return r.db.WriteTx(ctx, actor, func(tx *sql.Tx, audit func(store.AuditEntry) error) error {
-		res, err := tx.ExecContext(ctx, `UPDATE plg_whcc_album SET configured_product_id = ?, updated_at = ? WHERE id = ? AND configured_product_id = ''`,
-			cpID, time.Now().Unix(), id)
+		res, err := tx.ExecContext(ctx, `UPDATE plg_whcc_album SET configured_product_id = ?, sent_photo_media_ids = ?, whcc_snapshot = ?, updated_at = ? WHERE id = ? AND configured_product_id = ''`,
+			cpID, string(sentJSON), string(snapJSON), time.Now().Unix(), id)
 		if err != nil {
 			return err
 		}
@@ -199,6 +232,46 @@ func (r *repo) SetConfiguredProduct(ctx context.Context, actor store.Actor, id i
 		}
 		return audit(albumAudit(store.ActionUpdate, a, nil, "Created the album at WHCC ("+cpID+")"))
 	})
+}
+
+// StartOver forgets the album's WHCC item so the next "Design in WHCC editor"
+// creates a new one with the current size and photos. The layout done in WHCC's
+// editor stays on the old item and is not carried over. Refused once an order
+// for the album was sent; staged orders go back to draft.
+func (r *repo) StartOver(ctx context.Context, actor store.Actor, id int64) (*Album, error) {
+	var out *Album
+	err := r.db.WriteTx(ctx, actor, func(tx *sql.Tx, audit func(store.AuditEntry) error) error {
+		before, err := scanAlbum(tx.QueryRowContext(ctx, `SELECT `+albumCols+` FROM plg_whcc_album WHERE id = ?`, id))
+		if err != nil {
+			return err
+		}
+		if before.ConfiguredProductID == "" {
+			return store.ConflictError("this album hasn't been created at WHCC yet")
+		}
+		var sent int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM plg_whcc_order_prep WHERE album_id = ?
+			AND (state = 'submitted' OR idempotency_key <> '' OR submission_id <> '')`, id).Scan(&sent); err != nil {
+			return err
+		}
+		if sent > 0 {
+			return store.ConflictError("an order for this album was already sent to WHCC, so its design can't be replaced; create a new album instead")
+		}
+		now := time.Now().Unix()
+		if _, err := tx.ExecContext(ctx, `UPDATE plg_whcc_album SET configured_product_id = '', sent_photo_media_ids = '[]', whcc_snapshot = '{}', editor_state = 'not_started',
+			editor_token_hash = '', editor_finished_at = NULL, updated_by_user_id = ?, updated_at = ? WHERE id = ?`, nullID(actor.UserID), now, id); err != nil {
+			return err
+		}
+		v, _ := json.Marshal(Validation{Issues: []string{"The album was started over at WHCC. Design it in WHCC's editor, then check this order again."}})
+		if _, err := tx.ExecContext(ctx, `UPDATE plg_whcc_order_prep SET state = 'draft', validation = ?, updated_at = ? WHERE album_id = ? AND state IN ('draft','prepared')`,
+			string(v), now, id); err != nil {
+			return err
+		}
+		if out, err = scanAlbum(tx.QueryRowContext(ctx, `SELECT `+albumCols+` FROM plg_whcc_album WHERE id = ?`, id)); err != nil {
+			return err
+		}
+		return audit(albumAudit(store.ActionUpdate, out, nil, "Started the album over at WHCC (replaced "+before.ConfiguredProductID+"; its layout is not carried over)"))
+	})
+	return out, err
 }
 
 // StartEditor records a fresh one-time return token (only its hash) and clears

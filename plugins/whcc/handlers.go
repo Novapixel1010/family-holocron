@@ -31,6 +31,7 @@ type StatusResponse struct {
 	TestHost           string      `json:"testHost"`
 	PublicBaseURL      string      `json:"publicBaseUrl"`
 	PublicURLEnv       string      `json:"publicUrlEnv"`
+	PublicURLFromEnv   bool        `json:"publicUrlFromEnv"`
 	WebhookSecretSet   bool        `json:"webhookSecretSet"`
 	WebhookSecretEnv   string      `json:"webhookSecretEnv"`
 	WebhookCallbackURL string      `json:"webhookCallbackUrl,omitempty"`
@@ -52,14 +53,14 @@ type StatusResponse struct {
 func (p *Plugin) status(w http.ResponseWriter, r *http.Request) error {
 	s := StatusResponse{
 		KeyConfigured: p.client.Configured(), KeyEnv: whccapi.KeyEnv, TestHost: whccapi.TestHost,
-		PublicBaseURL: p.cfg.PublicBaseURL, PublicURLEnv: EnvPublicURL,
+		PublicBaseURL: p.publicURL(), PublicURLEnv: EnvPublicURL, PublicURLFromEnv: p.settingsResponse().PublicURLFromEnv,
 		WebhookSecretSet: len(p.cfg.WebhookSecrets) > 0, WebhookSecretEnv: EnvWebhookSecret,
 		NotesFile: p.cfg.NotesFile, Sizes: Sizes, Permission: p.permission(r.Context(), apiutil.UserFrom(r.Context())),
 	}
 	if err := p.client.Stopped(); err != nil {
 		s.Stopped = err.Error()
 	}
-	if p.cfg.PublicBaseURL != "" {
+	if p.publicURL() != "" {
 		s.WebhookCallbackURL = p.callbackURL()
 	}
 	return apiutil.OK(w, s)
@@ -335,9 +336,9 @@ type EditorLinkResponse struct {
 }
 
 func (p *Plugin) requirePublicURL() error {
-	if p.cfg.PublicBaseURL == "" {
+	if p.publicURL() == "" {
 		return &apiutil.Error{Status: 409, Code: "public_url_required",
-			Message: "WHCC's editor needs an https:// address to send you back to, and to fetch photos from. Set " + EnvPublicURL + " to this server's public https URL."}
+			Message: "WHCC's editor needs an https:// address to send you back to, and to fetch photos from. An administrator can set this server's public https address in Settings → WHCC printing."}
 	}
 	return nil
 }
@@ -369,20 +370,23 @@ func (p *Plugin) checkPhotoToken(tok string, now time.Time) (int64, bool) {
 }
 
 // photoImages builds the images[] WHCC fetches into the editor's photo pool.
-func (p *Plugin) photoImages(ctx context.Context, a *Album) []whccapi.Image {
+// It also returns the media ids it included.
+func (p *Plugin) photoImages(ctx context.Context, a *Album) ([]whccapi.Image, []int64) {
 	exp := time.Now().Add(30 * 24 * time.Hour) // WHCC asks for ≥7 days after submit
 	var out []whccapi.Image
+	var ids []int64
 	for _, id := range a.PhotoMediaIDs {
 		m, err := p.store.GetMedia(ctx, id)
 		if err != nil || !m.IsImage() {
 			continue
 		}
-		out = append(out, whccapi.Image{URL: p.cfg.PublicBaseURL + "/api/v1/plugins/" + ID + "/photo/" + p.photoToken(id, exp)})
+		out = append(out, whccapi.Image{URL: p.publicURL() + "/api/v1/plugins/" + ID + "/photo/" + p.photoToken(id, exp)})
+		ids = append(ids, id)
 		if len(out) == 200 {
 			break
 		}
 	}
-	return out
+	return out, ids
 }
 
 // ensureConfiguredProduct creates the album at WHCC once (never again: a new
@@ -414,7 +418,8 @@ func (p *Plugin) ensureConfiguredProduct(ctx context.Context, actor store.Actor,
 			Message: "WHCC can't build these options: " + strings.TrimSpace(ex.Status.Message+" "+string(ex.Invalid))}
 	}
 	item := *ex.CreateItem
-	item.Images = p.photoImages(ctx, a)
+	var sent []int64
+	item.Images, sent = p.photoImages(ctx, a)
 	built, err := p.client.Step4BuildProduct(ctx, cat.product, []whccapi.CreateItem{item})
 	if err != nil {
 		return "", whccErr(err)
@@ -423,7 +428,10 @@ func (p *Plugin) ensureConfiguredProduct(ctx context.Context, actor store.Actor,
 		return "", &apiutil.Error{Status: 502, Code: "whcc_error", Message: "WHCC didn't return the new album's id."}
 	}
 	cp := built.Items[0].ConfiguredProductID
-	if err := p.repo.SetConfiguredProduct(ctx, actor, a.ID, cp); err != nil {
+	now := time.Now().UTC()
+	snap := CreatedSnapshot{Selections: detailLines(built.Items[0].SelectionsSummary), UnitPrice: built.Items[0].UnitPrice,
+		ProofURL: proofURL(built.Items[0].Links), CreatedAt: &now}
+	if err := p.repo.SetConfiguredProduct(ctx, actor, a.ID, cp, sent, snap); err != nil {
 		return "", err
 	}
 	// Photos are fetched after the create; wait for them before asking for the link.
@@ -434,7 +442,7 @@ func (p *Plugin) ensureConfiguredProduct(ctx context.Context, actor store.Actor,
 }
 
 func (p *Plugin) callbackURL() string {
-	return p.cfg.PublicBaseURL + "/api/v1/plugins/" + ID + "/events"
+	return p.publicURL() + "/api/v1/plugins/" + ID + "/events"
 }
 
 // @Summary		Open an album in WHCC's editor
@@ -447,7 +455,7 @@ func (p *Plugin) callbackURL() string {
 // @Failure		401	{object}	apiutil.ErrorResponse	"Not signed in, or the access token is invalid, revoked or expired"
 // @Failure		403	{object}	apiutil.ErrorResponse	"Not allowed for your role, or a temporary password must be changed first"
 // @Failure		404	{object}	apiutil.ErrorResponse	"Not found, or the plugin is turned off"
-// @Failure		409	{object}	apiutil.ErrorResponse	"WHCC_PUBLIC_BASE_URL isn't set"
+// @Failure		409	{object}	apiutil.ErrorResponse	"The public https address isn't set"
 // @Failure		422	{object}	apiutil.ErrorResponse	"WHCC can't build the album's options"
 // @Failure		502	{object}	apiutil.ErrorResponse	"WHCC refused the key or the request"
 // @Failure		503	{object}	apiutil.ErrorResponse	"WHCC isn't configured on this server"
@@ -475,8 +483,8 @@ func (p *Plugin) editorLink(w http.ResponseWriter, r *http.Request) error {
 	ret := url.Values{"album": {strconv.FormatInt(a.ID, 10)}, "t": {token}}
 	// %EDITOR_ID% is replaced by WHCC with the configured product id.
 	req.Redirects.Complete = whccapi.Redirect{Text: "Back to Holocron",
-		URL: p.cfg.PublicBaseURL + "/api/v1/plugins/" + ID + "/editor-return?" + ret.Encode() + "&item=%EDITOR_ID%"}
-	req.Redirects.Cancel = whccapi.Redirect{Text: "Cancel", URL: p.cfg.PublicBaseURL + "/x/" + ID + "/albums/" + strconv.FormatInt(a.ID, 10) + "?editor=cancelled"}
+		URL: p.publicURL() + "/api/v1/plugins/" + ID + "/editor-return?" + ret.Encode() + "&item=%EDITOR_ID%"}
+	req.Redirects.Cancel = whccapi.Redirect{Text: "Cancel", URL: p.publicURL() + "/x/" + ID + "/albums/" + strconv.FormatInt(a.ID, 10) + "?editor=cancelled"}
 	link, err := p.client.EditLink(ctx, cp, req)
 	if err != nil {
 		return whccErr(err)
@@ -1115,7 +1123,7 @@ func (p *Plugin) secretAvailable(ctx context.Context) func(id string) bool {
 
 func (p *Plugin) subscriptionResponse(ctx context.Context) (*SubscriptionResponse, error) {
 	resp := &SubscriptionResponse{SecretSet: len(p.cfg.WebhookSecrets) > 0, Subscriptions: []SubscriptionRow{}}
-	if p.cfg.PublicBaseURL != "" {
+	if p.publicURL() != "" {
 		resp.CallbackURI = p.callbackURL()
 	}
 	subs, err := p.client.ListSubscriptions(ctx)

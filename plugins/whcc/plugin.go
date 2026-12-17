@@ -7,7 +7,8 @@
 // (whccapi/), SQLite migrations (migrations/), handlers under
 // /api/v1/plugins/whcc/, and the React UI (web/). Tables are prefixed plg_whcc_,
 // so backups include them. The WHCC API key and webhook signing secret come from
-// the environment only and are never stored, logged or shown.
+// the environment only and are never stored, logged or shown. The public https
+// address is a normal setting (Settings → WHCC printing) unless the environment sets it.
 //
 // Order placement is guarded on the server: a user an administrator has
 // restricted (or a viewer, or a request with no user) can view and edit albums
@@ -43,7 +44,7 @@ const ID = "whcc"
 
 // Environment variables the plugin reads (names only are ever shown).
 const (
-	EnvPublicURL     = "WHCC_PUBLIC_BASE_URL"        // https://… where WHCC's editor returns and fetches photos
+	EnvPublicURL     = "WHCC_PUBLIC_BASE_URL"        // optional: https://… where WHCC's editor returns (else set in Settings)
 	EnvWebhookSecret = "WHCC_WEBHOOK_SIGNING_SECRET" // signing secret(s) for event deliveries, comma-separated
 	EnvNotesFile     = "WHCC_NOTES_FILE"             // call-notes file (default <data>/whcc-api-notes.log)
 )
@@ -100,6 +101,10 @@ type Plugin struct {
 	client   *whccapi.Client
 	linkKey  []byte // signs public photo links for WHCC
 
+	urlMu         sync.RWMutex
+	publicBase    string // see publicURL
+	publicFromEnv bool
+
 	catalogMu sync.Mutex
 	catalog   *catalogCache
 	// newClient builds the WHCC client; tests may replace it.
@@ -138,6 +143,9 @@ func (p *Plugin) Init(ctx context.Context, h plugin.Host) error {
 		}
 	}
 	p.client = p.newClient(p.cfg)
+	if err := p.loadPublicURL(ctx); err != nil {
+		return err
+	}
 	key, ok, err := h.Store.PluginGet(ctx, ID, "photo_link_key")
 	if err != nil {
 		return err
@@ -185,6 +193,8 @@ func (p *Plugin) Routes() []plugin.Route {
 		{Method: "PUT", Path: "/albums/{id}", Access: apiutil.Editor, Handler: p.updateAlbum},
 		{Method: "DELETE", Path: "/albums/{id}", Access: apiutil.Editor, Handler: p.deleteAlbum},
 		{Method: "POST", Path: "/albums/{id}/editor-link", Access: apiutil.Editor, Handler: p.editorLink},
+		{Method: "POST", Path: "/albums/{id}/start-over", Access: apiutil.Editor, Handler: p.startOver},
+		{Method: "GET", Path: "/albums/{id}/whcc-details", Access: apiutil.Viewer, Handler: p.albumDetails},
 		{Method: "GET", Path: "/editor-return", Access: apiutil.Public, Handler: p.editorReturn},
 		{Method: "GET", Path: "/albums/{id}/orders", Access: apiutil.Viewer, Handler: p.listOrders},
 		{Method: "POST", Path: "/albums/{id}/orders", Access: apiutil.Editor, Handler: p.createOrder},
@@ -193,6 +203,8 @@ func (p *Plugin) Routes() []plugin.Route {
 		{Method: "POST", Path: "/orders/{id}/prepare", Access: apiutil.Editor, Handler: p.prepareOrder},
 		{Method: "POST", Path: "/orders/{id}/submit", Access: apiutil.Editor, Handler: p.submitOrder},
 		{Method: "POST", Path: "/orders/{id}/refresh", Access: apiutil.Editor, Handler: p.refreshOrder},
+		{Method: "GET", Path: "/settings", Access: apiutil.Admin, Handler: p.getSettings},
+		{Method: "PUT", Path: "/settings", Access: apiutil.Admin, Handler: p.putSettings},
 		{Method: "GET", Path: "/restrictions", Access: apiutil.Admin, Handler: p.listRestrictions},
 		{Method: "PUT", Path: "/restrictions/{userId}", Access: apiutil.Admin, Handler: p.setRestriction},
 		{Method: "POST", Path: "/events", Access: apiutil.Public, Handler: p.receiveEvent},

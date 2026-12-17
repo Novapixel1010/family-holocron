@@ -44,13 +44,13 @@ The container runs as an unprivileged user (uid 10001) and has a built-in health
 | `HOLOCRON_DISABLED_PLUGINS` | | (none) |
 | `HOLOCRON_DEV` | `--dev` | `false` |
 
-The WHCC Albums plugin reads these (put them in the environment or a gitignored `.env`; values are never shown in the UI or written to logs):
+The WHCC Albums plugin keeps its secrets in the environment (or a gitignored `.env`), so they stay out of the database and its backups; their values are never shown in the UI or written to logs. Its public address is an admin setting in **Settings → WHCC printing** instead, unless `WHCC_PUBLIC_BASE_URL` sets it.
 
 | Env var | Purpose |
 |---|---|
 | `WHCC_SANDBOX_API_KEY` | WHCC API key, sent only in the `Authorization` header to the test host `https://apis-stage.whcc.com`. If it is missing, or WHCC answers 401/403, the plugin stops calling WHCC and says so. |
-| `WHCC_PUBLIC_BASE_URL` | This server's public `https://` address. WHCC's editor returns here, fetches album photos from here and sends order events here. |
-| `WHCC_WEBHOOK_SIGNING_SECRET` | The event subscription's signing secret (comma-separated during rotation). Order events are refused without it. |
+| `WHCC_WEBHOOK_SIGNING_SECRET` | A secret you make up (32–255 characters, no spaces, e.g. `openssl rand -base64 48`). **Set up subscription** in Settings registers it with WHCC, and WHCC signs order events with it. Comma-separate two during rotation. Order events are refused without it. |
+| `WHCC_PUBLIC_BASE_URL` | Optional. This server's public `https://` address; when set, it overrides and locks the Settings value. |
 | `WHCC_NOTES_FILE` | API call notes: one line per call (method, path, status, IDs). Default `<data>/whcc-api-notes.log`. |
 
 `go run ./bin/whcc-quickstart` walks WHCC's Quick Start against the test host one step per function (list products, product detail, choose options, build, calculate); it only submits with `-submit`. `go run ./bin/whcc-tunnel -public-url https://…` serves a local signed-event handler behind a tunnel you start, reuses or creates the account's event subscription, and on Ctrl-C deletes only a subscription it created.

@@ -95,10 +95,11 @@ func newFakeWHCC(t *testing.T) *fakeWHCC {
 				"createItem":{"productId":"album","selections":%s,"images":[]}}`, sel)
 		case r.Method == "POST" && p == "/v1/commerce/configured-products":
 			w.WriteHeader(202)
-			fmt.Fprintf(w, `{"items":[{"configuredProductId":"CF_album1","status":"processing"}],"actions":{"poll":{"url":"%s/v1/commerce/configured-products?ids=CF_album1","method":"GET"}}}`, base)
+			fmt.Fprintf(w, `{"items":[{"configuredProductId":"CF_album1","status":"processing",
+				"selectionsSummary":[{"name":"size","description":"10×10"},{"name":"Paper","description":"photo lustre paper"}],
+				"unitPrice":{"value":"98.00","code":"USD"},"links":{"proof":"https://share-stage.example/e/CF_album1/x"}}],"actions":{"poll":{"url":"%s/v1/commerce/configured-products?ids=CF_album1","method":"GET"}}}`, base)
 		case r.Method == "GET" && p == "/v1/commerce/configured-products":
-			w.Write([]byte(`{"items":[{"configuredProductId":"CF_album1","status":"failed","validationSummary":[{"id":1050,"level":"error","message":"5 spreads are empty"}],
-				"selectionsSummary":[{"name":"size","description":"10×10"}]}]}`))
+			w.Write([]byte(`{"items":[{"configuredProductId":"CF_album1","status":"failed","validationSummary":[{"id":1050,"level":"error","message":"5 spreads are empty"}]}]}`))
 		case r.Method == "POST" && p == "/v1/commerce/configured-products/CF_album1/edit-link":
 			var in whccapi.EditLinkRequest
 			json.Unmarshal(body, &in)
@@ -107,12 +108,17 @@ func newFakeWHCC(t *testing.T) *fakeWHCC {
 			f.mu.Unlock()
 			w.Write([]byte(`{"actions":{"edit":{"url":"https://editor-stage.example/editor/CF_album1?token=EDITOR-SESSION","method":"GET"}}}`))
 		case r.Method == "POST" && p == "/v1/commerce/submissions/calculate":
+			if !strings.Contains(string(body), `"shipping"`) { // as the test host answers
+				w.WriteHeader(400)
+				w.Write([]byte(`{"title":"Your request parameters didn't validate.","invalidParams":[{"name":"shipping","reason":"'shipping' is required"}]}`))
+				return
+			}
 			if r.Header.Get("Idempotency-Key") != "" {
 				w.WriteHeader(400)
 				w.Write([]byte(`{"title":"Bad Request","code":"submission.idempotency_key_not_applicable"}`))
 				return
 			}
-			w.Write([]byte(`{"items":[{"configuredProductId":"CF_album1","quantity":1,"isValidForOrder":true}],
+			w.Write([]byte(`{"items":[{"configuredProductId":"CF_album1","quantity":1,"isValidForOrder":true,"primaryDisplayName":"10×10 Album","unitPrice":{"value":"112.50","code":"USD"}}],
 				"totalPrice":{"value":"120.00","code":"USD"},"validation":{"isValidForSubmit":true},
 				"shippingType":"dropship","shippingPriority":"dropship_lowest_cost",
 				"options":{"shipping":[{"id":"dropship_lowest_cost","priority":"dropship_lowest_cost","label":"Economy","price":{"value":"9.95","code":"USD"}}]}}`))
@@ -154,7 +160,13 @@ type env struct {
 
 func start(t *testing.T, withKey bool) *env {
 	t.Helper()
-	t.Setenv(whcc.EnvPublicURL, publicURL)
+	return startWith(t, withKey, publicURL)
+}
+
+// startWith starts Holocron with WHCC_PUBLIC_BASE_URL set to envURL ("" = unset).
+func startWith(t *testing.T, withKey bool, envURL string) *env {
+	t.Helper()
+	t.Setenv(whcc.EnvPublicURL, envURL)
 	t.Setenv(whcc.EnvWebhookSecret, webhookSecret)
 	dir := t.TempDir()
 	p, err := profile.Load([]string{"--data", filepath.Join(dir, "data"), "--media", filepath.Join(dir, "media")})
@@ -459,6 +471,10 @@ func TestRestrictedUsersEditButCannotPlaceOrders(t *testing.T) {
 
 	// Albums with a submitted order are kept... and the API key never reached Holocron's own responses.
 	olive.must("DELETE", fmt.Sprintf("/api/v1/plugins/whcc/albums/%d", a.ID), nil, nil, 409)
+	// ...and can't be started over at WHCC either.
+	if code, b := olive.do("POST", fmt.Sprintf("/api/v1/plugins/whcc/albums/%d/start-over", a.ID), map[string]bool{"confirm": true}, nil); code != 409 {
+		t.Fatalf("start over after an order was sent: %d %s", code, b)
+	}
 	_, statusBody := admin.do("GET", "/api/v1/plugins/whcc/status", nil, nil)
 	if strings.Contains(string(statusBody), "sk_test_local_fake") || strings.Contains(string(statusBody), webhookSecret) {
 		t.Fatal("status leaks a secret")
@@ -542,6 +558,106 @@ func TestEditorReturnAndPrepareStates(t *testing.T) {
 	code, b = admin.do("PUT", fmt.Sprintf("/api/v1/plugins/whcc/albums/%d", a.ID), map[string]any{"title": "Wedding", "size": "12x12"}, nil)
 	if code != 422 {
 		t.Fatalf("size change: %d %s", code, b)
+	}
+	// WHCC can't take more photos for an existing album, so changing them is refused
+	// rather than silently never reaching the editor.
+	code, b = admin.do("PUT", fmt.Sprintf("/api/v1/plugins/whcc/albums/%d", a.ID), map[string]any{"title": "Wedding", "size": "10x10", "photoMediaIds": []int64{999}}, nil)
+	if code != 422 || !strings.Contains(string(b), "photoMediaIds") {
+		t.Fatalf("photo change: %d %s", code, b)
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/plugins/whcc/albums/%d", a.ID), map[string]any{"title": "Wedding day", "size": "10x10"}, nil, 200)
+
+	// What WHCC reports about the album, for anyone signed in.
+	var det struct {
+		Status       string
+		Selections   []struct{ Name, Value string }
+		Issues       []struct{ Level, Message string }
+		UnitPrice    struct{ Value json.Number }
+		CreatedPrice struct{ Value json.Number }
+		ProductName  string
+		ProofURL     string
+	}
+	e.login("vera", "vera-pass-1").must("GET", fmt.Sprintf("/api/v1/plugins/whcc/albums/%d/whcc-details", a.ID), nil, &det, 200)
+	if det.Status != "failed" || len(det.Selections) != 2 || det.Selections[0].Name != "Size" || det.Selections[1].Value != "photo lustre paper" ||
+		len(det.Issues) != 1 || det.UnitPrice.Value.String() != "112.50" || det.CreatedPrice.Value.String() != "98.00" || det.ProductName != "10×10 Album" || det.ProofURL != "https://share-stage.example/e/CF_album1/x" {
+		t.Fatalf("details: %+v", det)
+	}
+
+	// Starting over: confirmation needed, viewers refused; then the album is
+	// unlinked from WHCC, orders go back to draft, and size and photos are editable.
+	start := fmt.Sprintf("/api/v1/plugins/whcc/albums/%d/start-over", a.ID)
+	if code, _ := admin.do("POST", start, map[string]bool{"confirm": false}, nil); code != 400 {
+		t.Fatalf("unconfirmed start over: %d", code)
+	}
+	e.login("vera", "vera-pass-1").must("POST", start, map[string]bool{"confirm": true}, nil, 403)
+	admin.must("POST", start, map[string]bool{"confirm": true}, &a, 200)
+	if a.ConfiguredProductID != "" || a.EditorState != "not_started" {
+		t.Fatalf("after start over: %+v", a)
+	}
+	var orders []order
+	admin.must("GET", fmt.Sprintf("/api/v1/plugins/whcc/albums/%d/orders", a.ID), nil, &orders, 200)
+	if orders[0].State != "draft" || !strings.Contains(strings.Join(orders[0].Validation.Issues, " "), "started over") {
+		t.Fatalf("order after start over: %+v", orders[0])
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/plugins/whcc/albums/%d", a.ID), map[string]any{"title": "Wedding day", "size": "12x12"}, &a, 200)
+	if code, _ := admin.do("GET", fmt.Sprintf("/api/v1/plugins/whcc/albums/%d/whcc-details", a.ID), nil, nil); code != 409 {
+		t.Fatalf("details for an album not at WHCC: %d", code)
+	}
+	if code, _ := admin.do("POST", start, map[string]bool{"confirm": true}, nil); code != 409 {
+		t.Fatalf("start over twice: %d", code)
+	}
+}
+
+func TestPublicAddressIsASettingUnlessTheEnvironmentSetsIt(t *testing.T) {
+	e := startWith(t, true, "")
+	admin, _ := setup(t, e)
+	var a album
+	admin.must("POST", "/api/v1/plugins/whcc/albums", map[string]any{"title": "Reunion", "size": "12x12"}, &a, 201)
+	editor := fmt.Sprintf("/api/v1/plugins/whcc/albums/%d/editor-link", a.ID)
+	if code, b := admin.do("POST", editor, nil, nil); code != 409 || errCode(b) != "public_url_required" {
+		t.Fatalf("editor without an address: %d %s", code, b)
+	}
+	// Admins only, https only.
+	e.login("eddie", "eddie-pass-1").must("PUT", "/api/v1/plugins/whcc/settings", map[string]string{"publicBaseUrl": "https://x.example"}, nil, 403)
+	for _, bad := range []string{"http://family.example", "https://user:pw@family.example", "https://family.example/?a=1", "family.example"} {
+		if code, _ := admin.do("PUT", "/api/v1/plugins/whcc/settings", map[string]string{"publicBaseUrl": bad}, nil); code != 422 {
+			t.Fatalf("%q accepted: %d", bad, code)
+		}
+	}
+	var s struct {
+		PublicBaseURL    string
+		PublicURLFromEnv bool
+	}
+	admin.must("PUT", "/api/v1/plugins/whcc/settings", map[string]string{"publicBaseUrl": " https://family.example/ "}, &s, 200)
+	if s.PublicBaseURL != "https://family.example" || s.PublicURLFromEnv {
+		t.Fatalf("settings: %+v", s)
+	}
+	admin.must("POST", editor, nil, nil, 200)
+	e.fake.mu.Lock()
+	redir := e.fake.editRedir
+	e.fake.mu.Unlock()
+	if !strings.HasPrefix(redir, "https://family.example/api/v1/plugins/whcc/editor-return?") {
+		t.Fatalf("editor return uses the setting: %s", redir)
+	}
+	var st struct{ PublicBaseURL string }
+	admin.must("GET", "/api/v1/plugins/whcc/status", nil, &st, 200)
+	if st.PublicBaseURL != "https://family.example" {
+		t.Fatalf("status: %+v", st)
+	}
+	admin.must("PUT", "/api/v1/plugins/whcc/settings", map[string]string{"publicBaseUrl": ""}, &s, 200)
+	if code, _ := admin.do("POST", editor, nil, nil); code != 409 {
+		t.Fatal("cleared address still used")
+	}
+
+	// With WHCC_PUBLIC_BASE_URL set, the environment wins and the setting is locked.
+	e2 := start(t, true)
+	admin2, _ := setup(t, e2)
+	admin2.must("GET", "/api/v1/plugins/whcc/settings", nil, &s, 200)
+	if s.PublicBaseURL != publicURL || !s.PublicURLFromEnv {
+		t.Fatalf("env settings: %+v", s)
+	}
+	if code, b := admin2.do("PUT", "/api/v1/plugins/whcc/settings", map[string]string{"publicBaseUrl": "https://other.example"}, nil); code != 409 || errCode(b) != "set_by_environment" {
+		t.Fatalf("env override: %d %s", code, b)
 	}
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/app/auth";
 import { PageContainer } from "@/app/Layout";
@@ -8,9 +8,10 @@ import { Badge, Card, PageHeader } from "@/components/ui/Page";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { formatDateTime } from "@/lib/dates";
-import { useAlbum, useAlbumMutations, useAlbums, useWhccStatus, type WhccStatus } from "./api";
+import { useQueryClient } from "@tanstack/react-query";
+import { useAlbum, useAlbumDetails, useAlbumMutations, useAlbums, useWhccStatus, type Album, type WhccStatus } from "./api";
 import { AlbumForm } from "./AlbumForm";
-import { EDITOR_STATE, sizeLabel } from "./model";
+import { EDITOR_STATE, money, sizeLabel, WHCC_ITEM_STATUS } from "./model";
 import { OrdersPanel } from "./OrdersPanel";
 import { NotConfiguredNotice, Notice } from "./shared";
 
@@ -50,7 +51,7 @@ function AlbumList({ status }: { status: WhccStatus }) {
               <li key={a.id}>
                 <Link to={`${ROOT}/${a.id}`} className="block h-full rounded-xl bg-white p-4 shadow-sm ring-1 ring-stone-200 hover:ring-brand-400 focus-visible:ring-2 focus-visible:ring-brand-500 dark:bg-stone-900 dark:ring-stone-800">
                   <div className="font-medium">{a.title}</div>
-                  <div className="mt-1 text-sm text-stone-500">{sizeLabel(a.size)} · {a.coverTemplate || "No cover template"}</div>
+                  <div className="mt-1 text-sm text-stone-500">{sizeLabel(a.size)} album</div>
                   <div className="mt-2 flex flex-wrap gap-1.5"><Badge tone={ed.tone}>{ed.label}</Badge><Badge>{a.photoMediaIds.length} photos</Badge></div>
                 </Link>
               </li>
@@ -58,7 +59,7 @@ function AlbumList({ status }: { status: WhccStatus }) {
           })}
         </ul>
       )}
-      <AlbumForm open={creating} onClose={() => setCreating(false)} keyConfigured={status.keyConfigured} onSaved={(a) => nav(`${ROOT}/${a.id}`)} />
+      <AlbumForm open={creating} onClose={() => setCreating(false)} onSaved={(a) => nav(`${ROOT}/${a.id}`)} />
     </>
   );
 }
@@ -72,14 +73,20 @@ const EDITOR_RETURN: Record<string, { tone: "stone" | "amber" | "red"; text: str
 function AlbumDetail({ id, status }: { id: number; status: WhccStatus }) {
   const { canEdit } = useAuth();
   const album = useAlbum(id);
-  const { editorLink, remove } = useAlbumMutations();
+  const { editorLink, remove, startOver } = useAlbumMutations();
+  const qc = useQueryClient();
   const toast = useToast();
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [restarting, setRestarting] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const [returned] = useState(() => params.get("editor") ?? "");
+  useEffect(() => {
+    // Back from WHCC's editor: re-read what WHCC now reports.
+    if (returned) qc.invalidateQueries({ queryKey: ["whcc", "details", id] });
+  }, [returned, id, qc]);
   useEffect(() => {
     if (params.has("editor")) setParams((p) => { const n = new URLSearchParams(p); n.delete("editor"); return n; }, { replace: true });
   }, [params, setParams]);
@@ -106,7 +113,7 @@ function AlbumDetail({ id, status }: { id: number; status: WhccStatus }) {
   return (
     <>
       <nav className="mb-2 text-sm"><Link to={ROOT} className="text-brand-700 hover:underline dark:text-brand-300">← Print albums</Link></nav>
-      <PageHeader title={a.title} subtitle={<>{sizeLabel(a.size)} album · {a.coverTemplate || "no cover template"}</>}
+      <PageHeader title={a.title} subtitle={<>{sizeLabel(a.size)} album</>}
         actions={canEdit && <><Button onClick={() => setEditing(true)}>Edit album</Button><Button variant="ghost" onClick={() => { setErr(null); setDeleting(true); }}>Delete</Button></>} />
       <div className="space-y-6">
         {EDITOR_RETURN[returned] && <Notice tone={EDITOR_RETURN[returned].tone}>{EDITOR_RETURN[returned].text}</Notice>}
@@ -128,24 +135,78 @@ function AlbumDetail({ id, status }: { id: number; status: WhccStatus }) {
             {a.editorState === "finished" && " Opening it again un-finishes the design until you finish it again."}
           </p>
           {canEdit && status.keyConfigured && !status.publicBaseUrl && (
-            <Notice>WHCC's editor needs this site's public https address. Set <code className="font-mono">{status.publicUrlEnv}</code> on the server.</Notice>
+            <Notice>WHCC's editor needs this site's public https address. An administrator can set it in Settings → WHCC printing.</Notice>
           )}
-          {err && !deleting ? <InlineError error={err} /> : null}
+          {err && !deleting && !restarting ? <InlineError error={err} /> : null}
           <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
-            <div><dt className="inline text-stone-500">Photos: </dt><dd className="inline">{a.photoMediaIds.length}</dd></div>
-            {Object.keys(a.options).length > 0 && <div><dt className="inline text-stone-500">Options: </dt><dd className="inline">{Object.keys(a.options).length} chosen</dd></div>}
+            <div><dt className="inline text-stone-500">Photos: </dt><dd className="inline">{a.configuredProductId ? `${a.sentPhotoMediaIds.length} sent to WHCC` : `${a.photoMediaIds.length} chosen`}</dd></div>
             {a.editorFinishedAt && <div><dt className="inline text-stone-500">Finished: </dt><dd className="inline">{formatDateTime(a.editorFinishedAt)}</dd></div>}
             <div><dt className="inline text-stone-500">Updated: </dt><dd className="inline">{formatDateTime(a.updatedAt)}</dd></div>
           </dl>
           {a.notes && <p className="whitespace-pre-wrap text-sm">{a.notes}</p>}
+          {a.configuredProductId && status.keyConfigured && <WhccDetails album={a} />}
+          {canEdit && a.configuredProductId && (
+            <div className="border-t border-stone-100 pt-3 text-sm dark:border-stone-800">
+              <Button size="sm" variant="ghost" onClick={() => { setErr(null); setRestarting(true); }}>Start over at WHCC…</Button>
+              <span className="ml-2 text-xs text-stone-500">Sends the album's current photos to a new, blank WHCC album.</span>
+            </div>
+          )}
         </Card>
         <OrdersPanel album={a} canEdit={canEdit} permission={status.permission} keyConfigured={status.keyConfigured} />
       </div>
-      <AlbumForm open={editing} onClose={() => setEditing(false)} album={a} keyConfigured={status.keyConfigured} />
+      <AlbumForm open={editing} onClose={() => setEditing(false)} album={a} />
+      <ConfirmDialog open={restarting} title="Start this album over at WHCC?" confirmLabel="Start over" loading={startOver.isPending} onClose={() => setRestarting(false)}
+        error={err ? <InlineError error={err} /> : null}
+        onConfirm={async () => { setErr(null); try { await startOver.mutateAsync(a.id); setRestarting(false); toast("Album started over — choose photos, then design it again"); } catch (e) { setErr(e); } }}>
+        <p>WHCC can't add photos to an album it already has. Starting over lets you change the photos and size, and the next <strong>Design in WHCC editor</strong> creates a new, blank album at WHCC with them.</p>
+        <p><strong>Pages already laid out in WHCC's editor are not carried over.</strong> Staged orders go back to draft and need checking again.</p>
+      </ConfirmDialog>
       <ConfirmDialog open={deleting} title="Delete this album?" loading={remove.isPending} onClose={() => setDeleting(false)} error={err ? <InlineError error={err} /> : null}
         onConfirm={async () => { setErr(null); try { await remove.mutateAsync(a.id); toast("Album deleted"); nav(ROOT); } catch (e) { setErr(e); } }}>
         <p>Its staged orders are deleted too. Albums with orders already sent to WHCC can't be deleted.</p>
       </ConfirmDialog>
     </>
+  );
+}
+
+/** "Order details": what WHCC reports for the album's item. */
+function WhccDetails({ album }: { album: Album }) {
+  const d = useAlbumDetails(album.id, true);
+  const st = d.data ? (d.data.status === "ready" || d.data.validForOrder ? WHCC_ITEM_STATUS.ready : WHCC_ITEM_STATUS[d.data.status] ?? { label: d.data.status, tone: "stone" as const }) : null;
+  const row = (k: string, v: ReactNode) => <div key={k}><dt className="inline text-stone-500">{k}: </dt><dd className="inline">{v}</dd></div>;
+  return (
+    <section aria-labelledby="whcc-details" className="space-y-2 border-t border-stone-100 pt-3 dark:border-stone-800">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 id="whcc-details" className="font-medium">Order details from WHCC</h3>
+        {st && <Badge tone={st.tone}>{st.label}</Badge>}
+        <Button size="sm" variant="ghost" onClick={() => d.refetch()} loading={d.isFetching}>Refresh</Button>
+      </div>
+      {d.isPending ? <p className="text-sm text-stone-500">Asking WHCC…</p> : d.isError ? <InlineError error={d.error} /> : (
+        <>
+          <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+            {d.data.productName && row("Product", d.data.productName)}
+            {d.data.unitPrice && row("Price per album", <>{money(d.data.unitPrice)} <span className="text-xs text-stone-500">(before shipping and tax)</span></>)}
+            {row("Ready to order", d.data.validForOrder ? "Yes" : "Not yet")}
+          </dl>
+          {d.data.issues.length > 0 && !d.data.validForOrder && (
+            <ul className="list-disc pl-5 text-xs text-stone-500">{d.data.issues.map((i) => <li key={i.message}>{i.message}</li>)}</ul>
+          )}
+          {d.data.selections.length > 0 && (
+            <details className="text-sm">
+              <summary className="cursor-pointer text-stone-600 dark:text-stone-300">Choices when the album was created at WHCC</summary>
+              <dl className="mt-1 grid gap-x-6 gap-y-1 sm:grid-cols-2">
+                {d.data.selections.map((x) => row(x.name, x.value || "—"))}
+                {d.data.createdPrice && row("Price then", money(d.data.createdPrice))}
+              </dl>
+              <p className="mt-1 text-xs text-stone-500">Changes made in WHCC's editor (cover, spreads and so on) are reflected in the price above but aren't listed here: WHCC doesn't report them back.</p>
+            </details>
+          )}
+          <p className="text-xs text-stone-500">
+            Checked {formatDateTime(d.data.checkedAt)}
+            {d.data.proofUrl && <> · <a href={d.data.proofUrl} target="_blank" rel="noopener noreferrer" className="text-brand-700 hover:underline dark:text-brand-300">View WHCC proof ↗</a></>}
+          </p>
+        </>
+      )}
+    </section>
   );
 }

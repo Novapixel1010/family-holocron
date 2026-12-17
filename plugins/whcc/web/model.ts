@@ -11,12 +11,6 @@ export const SIZES: { key: SizeKey; label: string }[] = [
 
 export const sizeLabel = (k: string) => SIZES.find((s) => s.key === k)?.label ?? k;
 
-/** WHCC cover template names follow "<size> - Cover <variant>.psd". */
-export function coverTemplateSuggestions(size: string): string[] {
-  const l = sizeLabel(size);
-  return ["A", "AA", "B", "BB"].map((v) => `${l} - Cover ${v}.psd`);
-}
-
 /** Formats a WHCC price ({value, code} or {value, currency}). */
 export function money(p: Price | null | undefined): string {
   if (!p || p.value === undefined || p.value === null || p.value === "") return "—";
@@ -41,6 +35,15 @@ export const EDITOR_STATE: Record<EditorState, { label: string; tone: "stone" | 
   not_started: { label: "Not designed yet", tone: "stone" },
   in_editor: { label: "In WHCC's editor", tone: "amber" },
   finished: { label: "Design finished", tone: "brand" },
+};
+
+/** WHCC item statuses; an album reads "failed" until it passes every check (i.e. until it's finished). */
+export const WHCC_ITEM_STATUS: Record<string, { label: string; tone: "stone" | "brand" | "amber" | "red" }> = {
+  processing: { label: "Processing photos", tone: "amber" },
+  "awaiting-editor": { label: "Waiting for design", tone: "stone" },
+  failed: { label: "Not finished yet", tone: "amber" },
+  ready: { label: "Ready to order", tone: "brand" },
+  "not-found": { label: "Not found at WHCC", tone: "red" },
 };
 
 export const emptyAddress: Address = { name: "", addr1: "", addr2: "", city: "", state: "", zip: "", country: "US" };

@@ -14,7 +14,7 @@ type Actions map[string]Action
 
 // Money is a WHCC price such as {"value":"76.45","code":"USD"}.
 type Money struct {
-	Value json.Number `json:"value"`
+	Value json.Number `json:"value" swaggertype:"string" example:"98.00"`
 	Code  string      `json:"code,omitempty"`
 }
 
@@ -141,6 +141,8 @@ type ConfiguredProduct struct {
 	SelectionsSummary   []SummaryLine `json:"selectionsSummary"`
 	UnitPrice           *Money        `json:"unitPrice"`
 	TotalPrice          *Money        `json:"totalPrice"`
+	// Links holds WHCC's proof pages (proof, designSpaceProof, placementProof).
+	Links map[string]string `json:"links,omitempty"`
 }
 
 // ConfiguredProducts is the build / poll response.

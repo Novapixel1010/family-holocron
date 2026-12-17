@@ -27,6 +27,7 @@ export interface WhccStatus {
   testHost: string;
   publicBaseUrl: string;
   publicUrlEnv: string;
+  publicUrlFromEnv: boolean;
   webhookSecretSet: boolean;
   webhookSecretEnv: string;
   webhookCallbackUrl?: string;
@@ -42,31 +43,6 @@ export interface Price {
   currency?: string;
 }
 
-export interface SizeInfo extends AlbumSize {
-  whccSizeId: string;
-  available: boolean;
-  price?: Price;
-  excludes?: string[];
-  state?: string;
-}
-
-export interface OptionField {
-  field: string;
-  name: string;
-  required: boolean;
-  default: unknown;
-  values: { id: string; name: string; enabled?: boolean }[];
-}
-
-export interface Catalog {
-  productRef: string;
-  name: string;
-  completion: string;
-  sizes: SizeInfo[];
-  options: OptionField[];
-  fetchedAt: string;
-}
-
 export type EditorState = "not_started" | "in_editor" | "finished";
 
 export interface Album {
@@ -79,6 +55,8 @@ export interface Album {
   photoMediaIds: number[];
   notes: string;
   configuredProductId: string;
+  /** Photos sent with the album's create at WHCC; WHCC's API can't add more later. */
+  sentPhotoMediaIds: number[];
   editorState: EditorState;
   editorFinishedAt: string | null;
   createdAt: string;
@@ -157,6 +135,29 @@ export interface OrderPrep {
   updatedAt: string;
 }
 
+/** What WHCC currently reports about the album's item. */
+export interface AlbumDetails {
+  configuredProductId: string;
+  status: string;
+  productName?: string;
+  validForOrder: boolean;
+  /** Current price of one album, before shipping and tax, including editor changes. */
+  unitPrice?: Price;
+  /** Choices WHCC reported when the album was created there. */
+  selections: { name: string; value: string }[];
+  createdPrice?: Price;
+  createdAt?: string;
+  issues: { level: string; message: string }[];
+  proofUrl?: string;
+  checkedAt: string;
+}
+
+export interface WhccSettingsData {
+  publicBaseUrl: string;
+  publicUrlFromEnv: boolean;
+  publicUrlEnv: string;
+}
+
 export interface OrderInput {
   quantity: number;
   recipient: Address;
@@ -184,12 +185,22 @@ export interface SubscriptionInfo {
 
 export const useWhccStatus = () => useQuery({ queryKey: ["whcc", "status"], queryFn: () => api.get<WhccStatus>(`${BASE}/status`) });
 
-export const useCatalog = (enabled: boolean) =>
-  useQuery({ queryKey: ["whcc", "catalog"], queryFn: () => api.get<Catalog>(`${BASE}/catalog`), enabled, staleTime: 10 * 60_000, retry: false });
-
 export const useAlbums = () => useQuery({ queryKey: ["whcc", "albums"], queryFn: () => api.get<Album[]>(`${BASE}/albums`) });
 
 export const useAlbum = (id: number) => useQuery({ queryKey: ["whcc", "album", id], queryFn: () => api.get<Album>(`${BASE}/albums/${id}`) });
+
+export const useAlbumDetails = (id: number, enabled: boolean) =>
+  useQuery({ queryKey: ["whcc", "details", id], queryFn: () => api.get<AlbumDetails>(`${BASE}/albums/${id}/whcc-details`), enabled, staleTime: 2 * 60_000, retry: false });
+
+export const useWhccSettings = () => useQuery({ queryKey: ["whcc", "settings"], queryFn: () => api.get<WhccSettingsData>(`${BASE}/settings`) });
+
+export function useSaveWhccSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (publicBaseUrl: string) => api.put<WhccSettingsData>(`${BASE}/settings`, { publicBaseUrl }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["whcc"] }),
+  });
+}
 
 export const useOrders = (albumId: number) =>
   useQuery({ queryKey: ["whcc", "orders", albumId], queryFn: () => api.get<OrderPrep[]>(`${BASE}/albums/${albumId}/orders`) });
@@ -208,6 +219,7 @@ export function useAlbumMutations() {
     create: useMutation({ mutationFn: (in_: AlbumInput) => api.post<Album>(`${BASE}/albums`, in_), onSuccess: done }),
     update: useMutation({ mutationFn: ({ id, input }: { id: number; input: AlbumInput }) => api.put<Album>(`${BASE}/albums/${id}`, input), onSuccess: done }),
     remove: useMutation({ mutationFn: (id: number) => api.del(`${BASE}/albums/${id}`), onSuccess: done }),
+    startOver: useMutation({ mutationFn: (id: number) => api.post<Album>(`${BASE}/albums/${id}/start-over`, { confirm: true }), onSuccess: done }),
     // The editor link is a credential: returned to the caller only, never cached.
     editorLink: useMutation({ mutationFn: (id: number) => api.post<{ url: string; configuredProductId: string }>(`${BASE}/albums/${id}/editor-link`, {}), onSuccess: done }),
   };

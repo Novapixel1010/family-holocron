@@ -2,6 +2,7 @@ package whcc
 
 import (
 	"encoding/json"
+	"net/url"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -61,10 +62,14 @@ type Album struct {
 	PhotoMediaIDs       []int64        `json:"photoMediaIds"`
 	Notes               string         `json:"notes"`
 	ConfiguredProductID string         `json:"configuredProductId"`
-	EditorState         string         `json:"editorState"` // not_started, in_editor, finished
-	EditorFinishedAt    *time.Time     `json:"editorFinishedAt"`
-	CreatedAt           time.Time      `json:"createdAt"`
-	UpdatedAt           time.Time      `json:"updatedAt"`
+	// SentPhotoMediaIDs are the photos sent to WHCC with the album's create; WHCC's
+	// API can't add more later (upload them in WHCC's editor instead).
+	SentPhotoMediaIDs []int64 `json:"sentPhotoMediaIds"`
+	whccSnapshot      CreatedSnapshot
+	EditorState       string     `json:"editorState"` // not_started, in_editor, finished
+	EditorFinishedAt  *time.Time `json:"editorFinishedAt"`
+	CreatedAt         time.Time  `json:"createdAt"`
+	UpdatedAt         time.Time  `json:"updatedAt"`
 }
 
 // AlbumInput holds an album's editable fields.
@@ -228,4 +233,35 @@ func missingAddress(a whccapi.Address) []string {
 		}
 	}
 	return out
+}
+
+// CreatedSnapshot is what WHCC reported when the album was created there. WHCC's
+// status read doesn't repeat the choices, price or proof link, so they are kept.
+type CreatedSnapshot struct {
+	Selections []DetailLine   `json:"selections,omitempty"`
+	UnitPrice  *whccapi.Money `json:"unitPrice,omitempty"`
+	ProofURL   string         `json:"proofUrl,omitempty"`
+	CreatedAt  *time.Time     `json:"createdAt,omitempty"`
+}
+
+func detailLines(in []whccapi.SummaryLine) []DetailLine {
+	out := []DetailLine{}
+	for _, s := range in {
+		name := s.Name
+		if name == "" {
+			name = s.Label
+		}
+		if name == "" && s.Description == "" {
+			continue
+		}
+		out = append(out, DetailLine{Name: capFirst(name), Value: s.Description})
+	}
+	return out
+}
+
+func proofURL(links map[string]string) string {
+	if u, err := url.Parse(links["proof"]); err == nil && u.Scheme == "https" && u.Host != "" {
+		return u.String()
+	}
+	return ""
 }
